@@ -1,9 +1,3 @@
-
-create table iam_users_address_zipcode(
-pk_user_id int not null,
-zipcode varchar(32), -- optional
-city varchar(32) not null
+create table iam_roles(pk_roleid int primary key,
+role_name varchar(32)
 );
-alter table iam_users_address_zipcode
-add constraint  foreign key fk_iam_users_address_zipcode (pk_user_id) 
-references iam_users_address(pk_user_id)
