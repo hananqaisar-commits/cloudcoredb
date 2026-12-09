@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "atxp": {
+      "commit": "f3c10247687d0dd19955324bd464301a096d7f3e",
+      "computedHash": "1db49736773d2361acf5f567d122d6f1c9f10304b2e40ab3ab5fdfcd88970062",
+      "skillPath": "skills/atxp/SKILL.md",
+      "source": "atxp-dev/cli",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

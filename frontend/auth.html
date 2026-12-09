@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#e2edf8" />
+    <meta name="description" content="Sign in or create a CloudCoreDB account" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <title>Sign in · CloudCoreDB</title>
+    <link rel="icon" type="image/png" href="./resources/logoCloud.png" />
+    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./auth.css" />
+    <script src="./auth.js" defer></script>
+  </head>
+  <body class="auth-body">
+    <svg class="icon-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="auth-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></symbol>
+      <symbol id="auth-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+      <symbol id="auth-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/></symbol>
+    </svg>
+
+    <div class="auth-shell">
+      <header class="auth-header">
+        <a class="auth-brand" href="./index.html" aria-label="CloudCoreDB dashboard">
+          <span class="auth-brand-mark"><img src="./resources/logoCloud.png" alt="" /></span>
+          <span>CloudCoreDB</span>
+        </a>
+        <a class="auth-back" href="./index.html">Back to dashboard <svg class="icon"><use href="#auth-arrow" /></svg></a>
+      </header>
+
+      <main class="auth-main">
+        <section class="auth-card" aria-label="CloudCoreDB account access">
+          <div class="auth-form-panel">
+            <div class="auth-mode-tabs" role="tablist" aria-label="Choose account action">
+              <button class="auth-mode is-active" type="button" role="tab" id="sign-in-tab" aria-controls="sign-in-panel" aria-selected="true" data-auth-mode="sign-in">Sign in</button>
+              <button class="auth-mode" type="button" role="tab" id="create-account-tab" aria-controls="create-account-panel" aria-selected="false" data-auth-mode="create-account">Create account</button>
+            </div>
+
+            <section class="auth-panel" id="sign-in-panel" role="tabpanel" aria-labelledby="sign-in-tab">
+              <div class="auth-heading">
+                <span class="auth-kicker"><span class="status-dot good"></span>Secure workspace access</span>
+                <h1>Welcome back</h1>
+                <p>Sign in to manage your cloud infrastructure.</p>
+              </div>
+              <form class="auth-form" id="sign-in-form">
+                <label class="auth-label" for="sign-in-email">Work email</label>
+                <input class="auth-input" id="sign-in-email" name="email" type="email" autocomplete="username" placeholder="you@company.com" required />
+
+                <div class="auth-label-row"><label class="auth-label" for="sign-in-password">Password</label><button class="auth-text-button" type="button" data-action="forgot-password">Forgot password?</button></div>
+                <div class="password-field"><input class="auth-input" id="sign-in-password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required minlength="8" /><button class="password-toggle" type="button" data-password-toggle="sign-in-password" aria-label="Show password" aria-pressed="false">Show</button></div>
+
+                <label class="remember-choice"><input type="checkbox" name="remember" /><span class="custom-checkbox" aria-hidden="true"></span><span>Keep me signed in</span></label>
+                <button class="auth-submit" type="submit">Sign in <svg class="icon"><use href="#auth-arrow" /></svg></button>
+                <p class="auth-message" id="sign-in-message" role="status" aria-live="polite" hidden></p>
+              </form>
+              <p class="auth-switch-copy">New to CloudCoreDB? <button type="button" class="auth-inline-link" data-auth-mode="create-account">Create an account</button></p>
+            </section>
+
+            <section class="auth-panel" id="create-account-panel" role="tabpanel" aria-labelledby="create-account-tab" hidden>
+              <div class="auth-heading">
+                <span class="auth-kicker"><span class="status-dot good"></span>Start with CloudCoreDB</span>
+                <h1>Create your account</h1>
+                <p>Set up your workspace and bring your regions together.</p>
+              </div>
+              <form class="auth-form create-form" id="create-account-form">
+                <label class="auth-label" for="create-name">Full name</label>
+                <input class="auth-input" id="create-name" name="name" type="text" autocomplete="name" placeholder="Your name" maxlength="80" required />
+
+                <label class="auth-label" for="create-email">Work email</label>
+                <input class="auth-input" id="create-email" name="email" type="email" autocomplete="email" placeholder="you@company.com" required />
+
+                <label class="auth-label" for="create-password">Password</label>
+                <div class="password-field"><input class="auth-input" id="create-password" name="password" type="password" autocomplete="new-password" placeholder="At least 8 characters" required minlength="8" /><button class="password-toggle" type="button" data-password-toggle="create-password" aria-label="Show password" aria-pressed="false">Show</button></div>
+
+                <label class="auth-label" for="confirm-password">Confirm password</label>
+                <div class="password-field"><input class="auth-input" id="confirm-password" name="confirmPassword" type="password" autocomplete="new-password" placeholder="Re-enter your password" required minlength="8" /><button class="password-toggle" type="button" data-password-toggle="confirm-password" aria-label="Show password" aria-pressed="false">Show</button></div>
+
+                <label class="remember-choice terms-choice"><input type="checkbox" name="terms" required /><span class="custom-checkbox" aria-hidden="true"></span><span>I agree to the <a href="#terms" data-action="terms">terms of service</a>.</span></label>
+                <button class="auth-submit" type="submit">Create account <svg class="icon"><use href="#auth-arrow" /></svg></button>
+                <p class="auth-message" id="create-account-message" role="status" aria-live="polite" hidden></p>
+              </form>
+              <p class="auth-switch-copy">Already have an account? <button type="button" class="auth-inline-link" data-auth-mode="sign-in">Sign in</button></p>
+            </section>
+          </div>
+
+          <aside class="auth-visual" aria-label="CloudCoreDB platform highlights">
+            <div class="auth-art" aria-hidden="true">
+              <span class="auth-art-ring ring-one"></span><span class="auth-art-ring ring-two"></span>
+              <svg class="auth-cloud-illustration" viewBox="0 0 350 260" fill="none"><path d="M82 151c-26 0-47-18-47-42 0-23 19-42 44-42C90 35 120 13 155 13c36 0 66 23 78 56 26 0 47 18 47 42s-21 40-47 40H82Z" fill="#9EC8F0" stroke="#D9EDFF" stroke-width="7"/><path d="M94 143c-17 0-30-12-30-28 0-15 12-27 29-27 7-22 26-36 51-36 24 0 45 15 53 36 19 0 34 13 34 29s-15 26-34 26H94Z" fill="#fff" fill-opacity=".23"/><g transform="translate(132 112)"><path d="m0 18 61-31 66 29-63 34L0 18Z" fill="#71ADE7" stroke="#B6DCFF" stroke-width="4"/><path d="m0 18 64 32v56L0 72V18Z" fill="#1965B8" stroke="#9EC8F0" stroke-width="4"/><path d="m64 50 63-34v56l-63 34V50Z" fill="#14447F" stroke="#9EC8F0" stroke-width="4"/><path d="m0 41 64 33 63-34M0 60l64 33 63-34" stroke="#9EC8F0" stroke-width="3"/><circle cx="19" cy="34" r="3" fill="#FAF5EB"/><circle cx="19" cy="51" r="3" fill="#FAF5EB"/></g><path d="m69 40 4 9 9 4-9 4-4 9-4-9-9-4 9-4 4-9ZM284 171l3 7 7 3-7 3-3 7-3-7-7-3 7-3 3-7Z" fill="#D4EAFC"/></svg>
+            </div>
+            <div class="auth-visual-copy">
+              <span class="auth-visual-label"><svg class="icon"><use href="#auth-shield" /></svg>One clear view of your cloud</span>
+              <h2>Infrastructure that feels in control.</h2>
+              <p>Manage regions, watch performance, and stay ahead of changes from one calm workspace.</p>
+              <div class="auth-feature-list"><div><span class="status-dot good"></span><span><strong>3 regions</strong><small>Karachi · Lahore · Islamabad</small></span></div><div><span class="status-dot good"></span><span><strong>Live monitoring</strong><small>Usage and health in one place</small></span></div><div><span class="status-dot warning"></span><span><strong>Smart alerts</strong><small>Know when a service needs attention</small></span></div></div>
+            </div>
+          </aside>
+        </section>
+        <p class="auth-footer-note"><svg class="icon"><use href="#auth-shield" /></svg>Protected workspace access <span>·</span> Authentication will connect to your backend later.</p>
+      </main>
+    </div>
+  </body>
+</html>

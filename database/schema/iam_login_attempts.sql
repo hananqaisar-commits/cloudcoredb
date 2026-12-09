@@ -5,4 +5,3 @@ date_time datetime
 );
 alter table login_attempts 
 add primary key (pk_attempt_id)
-
