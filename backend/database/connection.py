@@ -1,15 +1,16 @@
+import os
 import mysql.connector
 from dotenv import load_dotenv
-import os
+
+load_dotenv()
 
 def get_connection():
-    load_dotenv()
-    connection=mysql.connector.connect(
-        DB_HOST=os.getenv["DB_HOST"],
-        USER=os.getenv["USER"],
-        PASSWORD=os.getenv["PASSWORD"],
-        DATABASE=os.getenv["DATABASE"],
-        DB_PORT=int(os.getenv.get("DB_PORT","3306"))
-    )
 
+    connection = mysql.connector.connect(
+        host=os.getenv("DB_HOST"),
+        user=os.getenv("DB_USER"),
+        password=os.getenv("DB_PASSWORD"),
+        database=os.getenv("DB_NAME"),
+        port=int(os.getenv("DB_PORT", "3306"))
+    )
     return connection
