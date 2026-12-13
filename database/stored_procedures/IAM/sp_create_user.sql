@@ -1,6 +1,6 @@
 delimiter / /
 create procedure sp_create_user (
-    in p_first_name varchar(26),
+    in p_first_name varchar(30),
     in p_middle_name varchar(30),
     in p_last_name varchar(30),
     in p_user_name varchar(30),
@@ -10,9 +10,17 @@ create procedure sp_create_user (
     out p_is_created bool
 ) begin
 insert into
-    iam_users
-set
-    age = p_age,
-set
-    first_name = p_first_name,
-    end desc iam_users
+    iam_users (
+        first_name,
+        middle_name,
+        last_name,
+        user_name,
+        age,
+        email,
+        password_hashed,
+        created_at
+    )
+values
+    ();
+
+end / / delimiter
