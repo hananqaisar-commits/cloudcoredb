@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#e2edf8" />
     <meta name="description" content="Sign in or create a CloudCoreDB account" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' http://127.0.0.1:8000; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <title>Sign in · CloudCoreDB</title>
     <link rel="icon" type="image/png" href="./resources/logoCloud.png" />
     <link rel="stylesheet" href="./styles.css" />
@@ -64,10 +64,16 @@
               </div>
               <form class="auth-form create-form" id="create-account-form">
                 <label class="auth-label" for="create-name">Full name</label>
-                <input class="auth-input" id="create-name" name="name" type="text" autocomplete="name" placeholder="Your name" maxlength="80" required />
+                <input class="auth-input" id="create-name" name="name" type="text" autocomplete="name" placeholder="Your name" maxlength="53" required />
+
+                <label class="auth-label" for="create-username">Username</label>
+                <input class="auth-input" id="create-username" name="username" type="text" autocomplete="username" placeholder="Choose a username" maxlength="32" required />
 
                 <label class="auth-label" for="create-email">Work email</label>
-                <input class="auth-input" id="create-email" name="email" type="email" autocomplete="email" placeholder="you@company.com" required />
+                <input class="auth-input" id="create-email" name="email" type="email" autocomplete="email" placeholder="you@company.com" maxlength="34" required />
+
+                <label class="auth-label" for="create-age">Age</label>
+                <input class="auth-input" id="create-age" name="age" type="number" min="1" max="120" step="1" inputmode="numeric" placeholder="Your age" required />
 
                 <label class="auth-label" for="create-password">Password</label>
                 <div class="password-field"><input class="auth-input" id="create-password" name="password" type="password" autocomplete="new-password" placeholder="At least 8 characters" required minlength="8" /><button class="password-toggle" type="button" data-password-toggle="create-password" aria-label="Show password" aria-pressed="false">Show</button></div>
@@ -96,7 +102,7 @@
             </div>
           </aside>
         </section>
-        <p class="auth-footer-note"><svg class="icon"><use href="#auth-shield" /></svg>Protected workspace access <span>·</span> Authentication will connect to your backend later.</p>
+        <p class="auth-footer-note"><svg class="icon"><use href="#auth-shield" /></svg>Protected workspace access <span>·</span> Account creation is connected to the backend.</p>
       </main>
     </div>
   </body>

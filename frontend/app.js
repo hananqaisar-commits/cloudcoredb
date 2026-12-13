@@ -97,7 +97,9 @@
   function navigate(route) {
     const knownRoute = Object.hasOwn(routeInfo, route);
     const info = knownRoute ? routeInfo[route] : routeInfo.overview;
-    currentRoute = knownRoute ? route : "overview";
+    const nextRoute = knownRoute ? route : "overview";
+    const routeChanged = nextRoute !== currentRoute;
+    currentRoute = nextRoute;
     closeSearch(true);
     pageTitle.textContent = info.title;
     pageSubtitle.textContent = info.subtitle;
@@ -140,6 +142,10 @@
     appBody.classList.remove("menu-open");
     mobileMenu.setAttribute("aria-expanded", "false");
     closePopovers();
+    if (routeChanged) {
+      const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+      window.scrollTo({ top: 0, behavior });
+    }
     if (window.location.hash !== `#${route}`) history.replaceState(null, "", `#${route}`);
   }
 

@@ -10,6 +10,7 @@
   --neutral-gray: #dddfde;
   --success-green: #0d955c;
   --mint-green: #a8e3ce;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --muted: #53647d;
   --line: rgba(8, 19, 42, .72);
   --soft-line: rgba(8, 19, 42, .14);
@@ -27,6 +28,7 @@
 
 html {
   min-width: 320px;
+  scroll-behavior: smooth;
   background: var(--cloud-blue);
 }
 
@@ -879,13 +881,13 @@ p {
 }
 
 .view-panel {
-  animation: view-in .18s ease both;
+  animation: view-in .22s var(--ease-out) both;
 }
 
 @keyframes view-in {
   from {
-    opacity: .65;
-    transform: translateY(3px);
+    opacity: .78;
+    transform: translateY(5px);
   }
 
   to {
@@ -918,10 +920,9 @@ p {
   position: relative;
   display: flex;
   min-width: 0;
-  min-height: 122px;
+  min-height: 132px;
   align-items: center;
   gap: 12px;
-  overflow: hidden;
   padding: 14px 13px;
   border: 2px solid var(--deep-navy);
   border-radius: var(--radius-panel);
@@ -954,19 +955,20 @@ p {
 }
 
 .metric-label {
+  min-width: 0;
   color: #3e5068;
   font-size: 11px;
   font-weight: 700;
-  white-space: nowrap;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 
 .metric-value {
   display: block;
-  overflow: hidden;
+  min-width: 0;
   font: 800 clamp(22px, 2vw, 30px)/1.2 var(--font-display);
   letter-spacing: -.9px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .metric-value small {
@@ -982,12 +984,14 @@ p {
 
 .metric-change {
   display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   color: var(--success-green);
   font-size: 11px;
   font-weight: 800;
-  white-space: nowrap;
+  line-height: 1.3;
 }
 
 .trend-arrow {
@@ -996,11 +1000,11 @@ p {
 }
 
 .metric-change small {
-  overflow: hidden;
+  min-width: 0;
   color: #718096;
   font-size: 9px;
   font-weight: 500;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .metric-caption {
@@ -2624,6 +2628,14 @@ p {
     gap: 8px;
   }
 
+  .metric-grid:not(.region-metrics) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .metric-spark {
+    display: none;
+  }
+
   .metric-card {
     gap: 8px;
     padding: 11px 9px;
@@ -3315,7 +3327,7 @@ p {
   }
 
   .metric-change small {
-    display: none;
+    font-size: 8px;
   }
 
   .quick-grid {

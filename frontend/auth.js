@@ -10,6 +10,8 @@
   const createMessage = document.querySelector("#create-account-message");
   const createPassword = document.querySelector("#create-password");
   const confirmPassword = document.querySelector("#confirm-password");
+  const createName = document.querySelector("#create-name");
+  const createUsername = document.querySelector("#create-username");
 
   function showMessage(element, message, isError = false) {
     element.textContent = message;
@@ -72,15 +74,65 @@
 
   createForm.addEventListener("input", () => {
     confirmPassword.setCustomValidity("");
+    createName.setCustomValidity("");
+    createUsername.setCustomValidity("");
     clearMessage(createMessage);
   });
 
-  createForm.addEventListener("submit", (event) => {
+  createForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const passwordsMatch = createPassword.value === confirmPassword.value;
     confirmPassword.setCustomValidity(passwordsMatch ? "" : "Passwords do not match.");
+    const nameParts = createName.value.trim().split(/\s+/);
+    const firstName = nameParts.shift() || "";
+    const lastName = nameParts.join(" ");
+    createName.setCustomValidity(
+      !lastName ? "Enter both your first and last name." :
+      firstName.length > 26 || lastName.length > 26 ? "First and last names must each be 26 characters or fewer." : ""
+    );
+    createUsername.setCustomValidity(createUsername.value.trim() ? "" : "Enter a username.");
     if (!createForm.reportValidity()) return;
-    showMessage(createMessage, "Your account form is ready. Account creation will work after the backend is connected.");
+
+    const submitButton = createForm.querySelector("button[type='submit']");
+    submitButton.disabled = true;
+    showMessage(createMessage, "Creating your account…");
+
+    try {
+      const response = await fetch("http://127.0.0.1:8000/api/v1/iam/createUser", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          first_name: firstName,
+          middle_name: null,
+          last_name: lastName,
+          user_name: createUsername.value.trim(),
+          password: createPassword.value,
+          age: Number(createForm.elements.age.value),
+          email: createForm.elements.email.value.trim()
+        })
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) {
+        const detail = typeof result?.detail === "string" ? result.detail : "Account creation failed. Please try again.";
+        showMessage(createMessage, detail, true);
+        return;
+      }
+
+      showMessage(createMessage, "Your account was created successfully.");
+      createForm.reset();
+    } catch (error) {
+      console.error("Account creation request failed:", error);
+      const apiIsHealthy = await fetch("http://127.0.0.1:8000/openapi.json", { cache: "no-store" })
+        .then((healthResponse) => healthResponse.ok)
+        .catch(() => false);
+      if (apiIsHealthy) {
+        showMessage(createMessage, "The API is running, but account creation failed. Check the backend or database response.", true);
+        return;
+      }
+      showMessage(createMessage, "Could not reach the API. Make sure the backend is running on port 8000.", true);
+    } finally {
+      submitButton.disabled = false;
+    }
   });
 
   document.querySelector("[data-action='terms']").addEventListener("click", (event) => {
