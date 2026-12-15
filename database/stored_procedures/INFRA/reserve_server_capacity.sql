@@ -1,4 +1,5 @@
-DELIMITER / / CREATE PROCEDURE reserve_server_capacity (
+DELIMITER / /
+CREATE PROCEDURE reserve_server_capacity (
     IN p_server_id int,
     IN p_cpu INT,
     IN p_ram_gb INT,
@@ -19,7 +20,8 @@ DECLARE v_total_disk INT UNSIGNED;
 
 DECLARE v_used_disk INT UNSIGNED;
 
-DECLARE CONTINUE HANDLER FOR NOT FOUND
+DECLARE CONTINUE
+HANDLER FOR NOT FOUND
 SET
     v_found = FALSE;
 
