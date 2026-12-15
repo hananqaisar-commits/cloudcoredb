@@ -75,5 +75,3 @@ WHERE
     id = p_server_id;
 
 END / / DELIMITER;
-
-DELIMITER / /
