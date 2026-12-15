@@ -21,6 +21,18 @@ insert into
         created_at
     )
 values
-    ();
+    (
+        p_first_name,
+        p_middle_name,
+        p_last_name,
+        p_user_name,
+        p_age,
+        p_email,
+        p_hash_password,
+        CURRENT_TIMESTAMP()
+    );
 
-end / / delimiter
+set
+    p_is_created = true;
+
+end / / delimiter;

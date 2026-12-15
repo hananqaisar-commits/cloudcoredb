@@ -1,5 +1,5 @@
 create table iam_users (
-    pk_user_id int,
+    pk_user_id int auto_increment,
     first_name varchar(26) not null,
     middle_name varchar(26), -- optional middle name
     last_name varchar(26) not null,
@@ -11,4 +11,6 @@ create table iam_users (
     constraint pk_users primary key (pk_user_id),
     constraint unique_email unique (email),
     constraint check_email check (email like '%@%')
-)
+);
+
+desc iam_users

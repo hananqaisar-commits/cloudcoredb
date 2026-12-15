@@ -16,7 +16,6 @@ create table vms (
     constraint fk_vms_image_id foreign key (image_id) references images (id),
     constraint fk_vms_server_id foreign key (server_id) references servers (id),
     constraint fk_vms_placement_group_id foreign key (placement_group_id) references placement_groups (id),
-    constraint ck_vms_purchase_type check (purchase_type in ('on_demand', 'spot')),
     constraint ck_vms_status check (
         status in (
             'running',
@@ -29,13 +28,12 @@ create table vms (
     constraint ck_vms_terminated_at check (
         (
             status in ('terminated', 'evicted')
-            and terminated_at is not null
+            and terminated_at is not null -- terminated_at is not null mean vm terminated
         )
         or (
             status not in ('terminated', 'evicted')
-            and terminated_at is null
+            and terminated_at is null -- here is opposite  to that mean vm is not terminated till now
         )
     ),
-    index ix_vms_server_id_status (server_id, status),
-    index ix_vms_project_id_status (project_id, status)
+    index ix_vms_server_id_status (server_id, status) -- index is liya to make retrival fast lookup
 );
