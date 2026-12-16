@@ -12,6 +12,61 @@
   const confirmPassword = document.querySelector("#confirm-password");
   const createName = document.querySelector("#create-name");
   const createUsername = document.querySelector("#create-username");
+  const authVisual = document.querySelector(".auth-visual");
+
+  function enterPanel(panel) {
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const items = [panel.querySelector(".auth-heading"), ...panel.querySelectorAll(".auth-form > *")].filter(Boolean);
+    items.forEach((item, index) => {
+      const delay = reduceMotion ? Math.min(index * 12, 72) : Math.min(index * 30, 180);
+      item.style.setProperty("--auth-stagger", `${delay}ms`);
+    });
+    panel.classList.remove("is-entering");
+    window.requestAnimationFrame(() => panel.classList.add("is-entering"));
+  }
+
+  function bindAuthParallax() {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+        !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+
+    const targets = [
+      { element: authVisual.querySelector(".auth-cloud-illustration"), depth: 10 },
+      { element: authVisual.querySelector(".ring-one"), depth: -6 },
+      { element: authVisual.querySelector(".ring-two"), depth: -4 }
+    ];
+    let bounds = null;
+    let pointer = null;
+    let frame = 0;
+    let active = false;
+
+    authVisual.addEventListener("pointerenter", (event) => {
+      bounds = authVisual.getBoundingClientRect();
+      pointer = [event.clientX, event.clientY];
+      active = true;
+    }, { passive: true });
+
+    authVisual.addEventListener("pointermove", (event) => {
+      if (!bounds) bounds = authVisual.getBoundingClientRect();
+      pointer = [event.clientX, event.clientY];
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        if (!active || !bounds || !pointer) return;
+        const horizontal = (pointer[0] - bounds.left) / bounds.width - .5;
+        const vertical = (pointer[1] - bounds.top) / bounds.height - .5;
+        targets.forEach(({ element, depth }) => {
+          element.style.translate = `${(horizontal * depth).toFixed(2)}px ${(vertical * depth).toFixed(2)}px`;
+        });
+      });
+    }, { passive: true });
+
+    authVisual.addEventListener("pointerleave", () => {
+      active = false;
+      bounds = null;
+      pointer = null;
+      targets.forEach(({ element }) => { element.style.translate = "0px 0px"; });
+    }, { passive: true });
+  }
 
   function showMessage(element, message, isError = false) {
     element.textContent = message;
@@ -29,6 +84,7 @@
     const creating = mode === "create-account";
     signInPanel.hidden = creating;
     createPanel.hidden = !creating;
+    enterPanel(creating ? createPanel : signInPanel);
 
     document.querySelector("#sign-in-tab").setAttribute("aria-selected", String(!creating));
     document.querySelector("#create-account-tab").setAttribute("aria-selected", String(creating));
@@ -142,4 +198,5 @@
 
   const startMode = window.location.hash === "#create-account" ? "create-account" : "sign-in";
   setMode(startMode, false);
+  bindAuthParallax();
 })();
