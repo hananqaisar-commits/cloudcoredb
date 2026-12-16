@@ -6,6 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from backend.core.security import password_hash
 from backend.database.connection import get_connection
+from database.install_iam_procedures import install_iam_procedures
 
 
 def read_procedure_rows(cursor, procedure, values):
@@ -26,6 +27,7 @@ def main():
         raise SystemExit("Password must be at least 8 characters.")
     hashed_password = password_hash(password)
 
+    install_iam_procedures()
     connection = get_connection()
     cursor = None
     try:

@@ -1,10 +1,26 @@
-DELIMITER / /
-create procedure sp_assign_role_to_user (in p_user_id int, in p_role_id int) begin
-insert into
-    iam_user_roles (fk_roleid, fk_userid)
-values
-    (p_role_id, p_user_id);
+DROP PROCEDURE IF EXISTS sp_assign_role_to_user;
 
-end / / DELIMITER;
+DELIMITER //
 
-desc iam_user_roles
+CREATE PROCEDURE sp_assign_role_to_user(
+    IN p_user_id INT,
+    IN p_role_id INT
+)
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM iam_users WHERE pk_user_id = p_user_id
+    ) THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'User not found';
+    ELSEIF NOT EXISTS (
+        SELECT 1 FROM iam_roles WHERE pk_roleid = p_role_id
+    ) THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Role not found';
+    ELSE
+        INSERT IGNORE INTO iam_user_roles (fk_userid, fk_roleid)
+        VALUES (p_user_id, p_role_id);
+    END IF;
+END //
+
+DELIMITER ;
