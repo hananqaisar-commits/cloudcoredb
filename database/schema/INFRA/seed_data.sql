@@ -1,110 +1,5 @@
-DROP PROCEDURE IF EXISTS release_server_capacity;
-
-DELIMITER / / CREATE PROCEDURE release_server_capacity (
-    IN p_server_id int,
-    IN p_cpu INT,
-    IN p_ram_gb INT,
-    IN p_disk_gb INT
-) BEGIN DECLARE v_found BOOLEAN DEFAULT TRUE;
-
-DECLARE v_used_cpu INT UNSIGNED;
-
-DECLARE v_used_ram INT UNSIGNED;
-
-DECLARE v_used_disk INT UNSIGNED;
-
-DECLARE CONTINUE HANDLER FOR NOT FOUND
-SET
-    v_found = FALSE;
-
-SELECT
-    used_cpu,
-    used_ram_gb,
-    used_disk_gb INTO v_used_cpu,
-    v_used_ram,
-    v_used_disk
-FROM
-    servers
-WHERE
-    id = p_server_id FOR
-UPDATE;
-
-IF v_found = FALSE THEN SIGNAL SQLSTATE '45000'
-SET
-    MESSAGE_TEXT = 'NOT_FOUND';
-
-END IF;
-
-IF p_cpu < 0
-OR p_ram_gb < 0
-OR p_disk_gb < 0
-OR (
-    p_cpu = 0
-    AND p_ram_gb = 0
-    AND p_disk_gb = 0
-)
-OR p_cpu > v_used_cpu
-OR p_ram_gb > v_used_ram
-OR p_disk_gb > v_used_disk THEN SIGNAL SQLSTATE '45000'
-SET
-    MESSAGE_TEXT = 'INVALID_RELEASE';
-
-END IF;
-
-UPDATE servers
-SET
-    used_cpu = used_cpu - p_cpu,
-    used_ram_gb = used_ram_gb - p_ram_gb,
-    used_disk_gb = used_disk_gb - p_disk_gb
-WHERE
-    id = p_server_id;
-
-END / / DELIMITER;
-
-DELIMITER / / CREATE PROCEDURE set_server_status (
-    IN p_server_id BIGINT UNSIGNED,
-    IN p_new_status VARCHAR(15)
-) BEGIN DECLARE v_found BOOLEAN DEFAULT TRUE;
-
-DECLARE v_server_id BIGINT UNSIGNED;
-
-DECLARE CONTINUE HANDLER FOR NOT FOUND
-SET
-    v_found = FALSE;
-
-SELECT
-    id INTO v_server_id
-FROM
-    servers
-WHERE
-    id = p_server_id FOR
-UPDATE;
-
-IF v_found = FALSE THEN SIGNAL SQLSTATE '45000'
-SET
-    MESSAGE_TEXT = 'NOT_FOUND';
-
-END IF;
-
-IF p_new_status NOT IN ('active', 'maintenance', 'offline')
-OR p_new_status IS NULL THEN SIGNAL SQLSTATE '45000'
-SET
-    MESSAGE_TEXT = 'INVALID_STATUS';
-
-END IF;
-
-UPDATE servers
-SET
-    status = p_new_status,
-    updated_at = CURRENT_TIMESTAMP
-WHERE
-    id = p_server_id;
-
-END / / DELIMITER;
-
-DROP PROCEDURE IF EXISTS seed_infrastructure;
-
-DELIMITER / / CREATE PROCEDURE seed_infrastructure () BEGIN DECLARE v_region_no INT DEFAULT 1;
+DELIMITER / /
+CREATE PROCEDURE seed_infrastructure () BEGIN DECLARE v_region_no INT DEFAULT 1;
 
 DECLARE v_zone_no INT;
 
@@ -161,14 +56,14 @@ VALUES
     (v_region_name, 'Pakistan', 'active');
 
 SET
-    v_region_id = LAST_INSERT_ID ();
+    v_region_id = LAST_INSERT_ID();
 
 SET
     v_zone_no = 1;
 
 WHILE v_zone_no <= 2 DO
 SET
-    v_zone_name = CONCAT (v_zone_code, '-az', v_zone_no);
+    v_zone_name = CONCAT(v_zone_code, '-az', v_zone_no);
 
 INSERT INTO
     availability_zones (region_id, name, status)
@@ -176,7 +71,7 @@ VALUES
     (v_region_id, v_zone_name, 'active');
 
 SET
-    v_zone_id = LAST_INSERT_ID ();
+    v_zone_id = LAST_INSERT_ID();
 
 SET
     v_rack_no = 1;
@@ -187,13 +82,13 @@ INSERT INTO
 VALUES
     (
         v_zone_id,
-        CONCAT ('r-', LPAD (v_rack_no, 2, '0')),
+        CONCAT('r-', LPAD(v_rack_no, 2, '0')),
         42,
         'active'
     );
 
 SET
-    v_rack_id = LAST_INSERT_ID ();
+    v_rack_id = LAST_INSERT_ID();
 
 SET
     v_server_no = 1;
@@ -221,13 +116,13 @@ SET
 END IF;
 
 SET
-    v_hostname = CONCAT (
+    v_hostname = CONCAT(
         v_zone_code,
         v_zone_no,
         '-r',
-        LPAD (v_rack_no, 2, '0'),
+        LPAD(v_rack_no, 2, '0'),
         '-s',
-        LPAD (v_server_no, 2, '0')
+        LPAD(v_server_no, 2, '0')
     );
 
 INSERT INTO
@@ -258,22 +153,26 @@ VALUES
 SET
     v_server_no = v_server_no + 1;
 
-END WHILE;
+END
+WHILE;
 
 SET
     v_rack_no = v_rack_no + 1;
 
-END WHILE;
+END
+WHILE;
 
 SET
     v_zone_no = v_zone_no + 1;
 
-END WHILE;
+END
+WHILE;
 
 SET
     v_region_no = v_region_no + 1;
 
-END WHILE;
+END
+WHILE;
 
 END / / DELIMITER;
 

@@ -1,5 +1,4 @@
-delimiter / /
-create procedure sp_create_user (
+delimiter / / create procedure sp_create_user (
     in p_first_name varchar(30),
     in p_middle_name varchar(30),
     in p_last_name varchar(30),
