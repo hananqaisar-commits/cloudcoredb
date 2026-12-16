@@ -28,6 +28,7 @@
 
   const pageTitle = document.querySelector("#page-title");
   const pageSubtitle = document.querySelector("#page-subtitle");
+  const pageHeading = document.querySelector(".page-heading");
   const breadcrumbCurrent = document.querySelector("#breadcrumb-current");
   const regionSelect = document.querySelector("#region-select");
   const appBody = document.querySelector(".app-body");
@@ -53,6 +54,142 @@
   const dialogIconUse = document.querySelector("#dialog-icon use");
   let currentRoute = "overview";
   let toastTimer = 0;
+  let revealObserver = null;
+  let headingAnimation = null;
+
+  const revealSelector = ".metric-card, .surface, .brand-panel, .simple-hero, .alert-summary, .support-card";
+
+  function prepareReveals(panel, replay = false) {
+    if (!panel || !revealObserver) return;
+
+    const staggerCounts = new Map();
+    panel.querySelectorAll(revealSelector).forEach((element) => {
+      element.classList.add("motion-reveal");
+      const parent = element.parentElement;
+      const staggerIndex = staggerCounts.get(parent) || 0;
+      staggerCounts.set(parent, staggerIndex + 1);
+      const staggerDelay = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? 0
+        : Math.min(staggerIndex * 52, 208);
+      element.style.setProperty("--motion-delay", `${staggerDelay}ms`);
+      if (replay) {
+        element.classList.remove("is-revealed");
+        revealObserver.unobserve(element);
+      }
+      revealObserver.observe(element);
+    });
+  }
+
+  function bindCardTilt(card) {
+    card.classList.add("motion-tilt");
+    let bounds = null;
+    let pointer = null;
+    let frame = 0;
+    let active = false;
+
+    card.addEventListener("pointerenter", (event) => {
+      bounds = card.getBoundingClientRect();
+      pointer = [event.clientX, event.clientY];
+      active = true;
+    }, { passive: true });
+
+    card.addEventListener("pointermove", (event) => {
+      if (!bounds) bounds = card.getBoundingClientRect();
+      pointer = [event.clientX, event.clientY];
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        if (!active || !bounds || !pointer) return;
+        const horizontal = (pointer[0] - bounds.left) / bounds.width;
+        const vertical = (pointer[1] - bounds.top) / bounds.height;
+        card.style.setProperty("--tilt-x", `${((horizontal - .5) * 2.4).toFixed(2)}deg`);
+        card.style.setProperty("--tilt-y", `${((.5 - vertical) * 2.4).toFixed(2)}deg`);
+      });
+    }, { passive: true });
+
+    card.addEventListener("pointerleave", () => {
+      active = false;
+      bounds = null;
+      pointer = null;
+      card.style.setProperty("--tilt-x", "0deg");
+      card.style.setProperty("--tilt-y", "0deg");
+    }, { passive: true });
+  }
+
+  function bindParallax(container, targets) {
+    if (!container || !targets.length) return;
+    let bounds = null;
+    let pointer = null;
+    let frame = 0;
+    let active = false;
+
+    container.addEventListener("pointerenter", (event) => {
+      bounds = container.getBoundingClientRect();
+      pointer = [event.clientX, event.clientY];
+      active = true;
+    }, { passive: true });
+
+    container.addEventListener("pointermove", (event) => {
+      if (!bounds) bounds = container.getBoundingClientRect();
+      pointer = [event.clientX, event.clientY];
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        if (!active || !bounds || !pointer) return;
+        const horizontal = (pointer[0] - bounds.left) / bounds.width - .5;
+        const vertical = (pointer[1] - bounds.top) / bounds.height - .5;
+        targets.forEach(({ element, depth }) => {
+          element.style.translate = `${(horizontal * depth).toFixed(2)}px ${(vertical * depth).toFixed(2)}px`;
+        });
+      });
+    }, { passive: true });
+
+    container.addEventListener("pointerleave", () => {
+      active = false;
+      bounds = null;
+      pointer = null;
+      targets.forEach(({ element }) => { element.style.translate = "0px 0px"; });
+    }, { passive: true });
+  }
+
+  function initializeMotion() {
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if ("IntersectionObserver" in window) {
+      revealObserver = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          entry.target.classList.add("is-revealed");
+          revealObserver.unobserve(entry.target);
+        });
+      }, { threshold: 0.12, rootMargin: "0px 0px -28px 0px" });
+      document.querySelectorAll(".view-panel").forEach((panel) => prepareReveals(panel));
+    }
+
+    if (!reduceMotion && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+      document.querySelectorAll(".metric-card, .support-card").forEach(bindCardTilt);
+      const brandPanel = document.querySelector(".brand-panel");
+      bindParallax(brandPanel, [
+        { element: brandPanel?.querySelector(".cloud-art"), depth: 9 },
+        { element: brandPanel?.querySelector(".orbit-one"), depth: -5 },
+        { element: brandPanel?.querySelector(".orbit-two"), depth: -3 },
+        { element: brandPanel?.querySelector(".star-one"), depth: 11 },
+        { element: brandPanel?.querySelector(".star-two"), depth: 7 }
+      ].filter((target) => target.element));
+    }
+  }
+
+  function setProgress(fill, value) {
+    fill.style.setProperty("--value", `${value}%`);
+    fill.style.setProperty("--progress-scale", String(value / 100));
+  }
+
+  function syncProgressBars() {
+    document.querySelectorAll(".progress-fill").forEach((fill) => {
+      const value = Number.parseFloat(getComputedStyle(fill).getPropertyValue("--value"));
+      if (Number.isFinite(value)) fill.style.setProperty("--progress-scale", String(value / 100));
+    });
+  }
 
   function closePopovers(except) {
     if (except !== notificationPopover) {
@@ -89,9 +226,9 @@
     document.querySelector("#region-cpu").textContent = `${region.cpu}%`;
     document.querySelector("#region-memory").textContent = `${region.memory}%`;
     document.querySelector("#region-storage-use").textContent = `${region.storageUse}%`;
-    document.querySelector("#region-cpu-bar").style.setProperty("--value", `${region.cpu}%`);
-    document.querySelector("#region-memory-bar").style.setProperty("--value", `${region.memory}%`);
-    document.querySelector("#region-storage-bar").style.setProperty("--value", `${region.storageUse}%`);
+    setProgress(document.querySelector("#region-cpu-bar"), region.cpu);
+    setProgress(document.querySelector("#region-memory-bar"), region.memory);
+    setProgress(document.querySelector("#region-storage-bar"), region.storageUse);
   }
 
   function navigate(route) {
@@ -143,8 +280,23 @@
     mobileMenu.setAttribute("aria-expanded", "false");
     closePopovers();
     if (routeChanged) {
-      const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const behavior = reduceMotion ? "auto" : "smooth";
       window.scrollTo({ top: 0, behavior });
+      if (revealObserver) prepareReveals(document.querySelector(`.view-panel[data-view="${info.view}"]`), true);
+      if (!reduceMotion) {
+        headingAnimation?.cancel();
+        headingAnimation = pageHeading.animate([
+          { opacity: .72, transform: "translate3d(0, 7px, 0)" },
+          { opacity: 1, transform: "translate3d(0, 0, 0)" }
+        ], { duration: 280, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
+      } else {
+        headingAnimation?.cancel();
+        headingAnimation = pageHeading.animate([
+          { opacity: .72 },
+          { opacity: 1 }
+        ], { duration: 120, easing: "ease-out" });
+      }
     }
     if (window.location.hash !== `#${route}`) history.replaceState(null, "", `#${route}`);
   }
@@ -386,7 +538,7 @@
       Object.entries(values).forEach(([metric, value]) => {
         document.querySelectorAll(`[data-usage="${metric}"]`).forEach((row) => {
           row.querySelector(".utilization-label strong").textContent = `${value}%`;
-          row.querySelector(".progress-fill").style.setProperty("--value", `${value}%`);
+          setProgress(row.querySelector(".progress-fill"), value);
         });
       });
       showToast(`Showing ${event.target.options[event.target.selectedIndex].text.toLowerCase()} of usage.`);
@@ -445,4 +597,6 @@
   const startRoute = window.location.hash.slice(1);
   navigate(Object.hasOwn(routeInfo, startRoute) ? startRoute : "overview");
   updateAlertCount();
+  syncProgressBars();
+  initializeMotion();
 })();
