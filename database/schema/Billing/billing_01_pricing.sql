@@ -1,5 +1,3 @@
-USE luckyshrub_db;
-
 CREATE TABLE pricing (
     id INT AUTO_INCREMENT PRIMARY KEY,
     item_type VARCHAR(10),

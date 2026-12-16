@@ -1,5 +1,3 @@
-USE luckyshrub_db;
-
 CREATE TABLE usage_log (
     id INT AUTO_INCREMENT PRIMARY KEY,
     project_id INT NOT NULL,

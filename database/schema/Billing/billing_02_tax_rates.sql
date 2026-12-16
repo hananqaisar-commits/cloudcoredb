@@ -1,5 +1,3 @@
-USE luckyshrub_db;
-
 CREATE TABLE tax_rates (
     id INT AUTO_INCREMENT PRIMARY KEY,
     region_id INT NOT NULL,

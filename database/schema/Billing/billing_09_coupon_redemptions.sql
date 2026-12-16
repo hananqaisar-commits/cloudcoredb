@@ -1,5 +1,3 @@
-USE luckyshrub_db;
-
 CREATE TABLE coupon_redemptions (
     id INT AUTO_INCREMENT PRIMARY KEY,
     coupon_id INT NOT NULL,

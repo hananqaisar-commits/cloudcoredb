@@ -1,5 +1,3 @@
-USE luckyshrub_db;
-
 CREATE TABLE coupons (
     id INT AUTO_INCREMENT PRIMARY KEY,
     code VARCHAR(30) NOT NULL,

@@ -1,5 +1,3 @@
-USE luckyshrub_db;
-
 CREATE TABLE payments (
     id INT AUTO_INCREMENT PRIMARY KEY,
     invoice_id INT NOT NULL,
