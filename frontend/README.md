@@ -1,6 +1,6 @@
 # CloudCoreDB frontend
 
-The frontend has three Vite pages: the scroll driven landing page, account access, and the dashboard preview. The landing page uses Three.js for the isometric rack scene, GSAP ScrollTrigger for the pinned story, and Lenis for smooth scrolling. It uses the CloudCoreDB cream, ink, sand, and vermilion palette.
+The frontend has three Vite pages: the scroll driven landing page, account access, and the dashboard. The landing page uses Three.js for the isometric rack scene, GSAP ScrollTrigger for the pinned story, and Lenis for smooth scrolling. It uses the CloudCoreDB cream, ink, sand, and vermilion palette.
 
 ## Run locally
 
@@ -24,7 +24,7 @@ Run Vite from `frontend/` in another terminal:
 npm run dev
 ```
 
-Open `http://127.0.0.1:5500/` for the landing page. The dashboard preview is at `http://127.0.0.1:5500/dashboard.html`, and account creation is at `http://127.0.0.1:5500/auth.html#create-account`. The landing page is the app entry point; use “Explore the demo” for the preview or “Get started” / “Sign in” for account access. Vite uses port 5500 because the API already allows that frontend origin. Stop the existing service on port 5500 before starting Vite.
+Open `http://127.0.0.1:5500/` for the landing page. The dashboard is at `http://127.0.0.1:5500/dashboard.html`, and account creation is at `http://127.0.0.1:5500/auth.html#create-account`. Use “Explore the demo” to view the dashboard or “Get started” / “Sign in” for account access. Vite uses port 5500 because the API allows that frontend origin. Stop the existing service on port 5500 before starting Vite.
 
 **Do not open `index.html` directly from the file manager.** The rack scene imports Three.js, GSAP, and Lenis as Vite modules, and browsers block those imports on a `file://` URL. Start Vite with `npm run dev`, then open `http://127.0.0.1:5500/`.
 
@@ -42,4 +42,10 @@ The landing page includes the rack hover tooltip, Newton's cradle loader, copy-l
 
 ## Existing frontend behavior
 
-The dashboard navigation, region metrics, alerts, search, and action dialogs are in `app.js`; those actions update the preview only. The create account form posts to `http://127.0.0.1:8000/api/v1/iam/createUser`; sign in remains a frontend preview. The API expects age, username, first and last names, email, and password. The VM request currently asks only for a name and region.
+Account creation posts to `/api/v1/iam/createUser`; `sp_create_user` gives new accounts the `User` role. Sign in posts to `/api/v1/iam/login`, then reads roles from `/api/v1/iam/user/{user_id}/roles`. The Admin/User choice on the sign-in form is checked against those database roles before opening the dashboard. Create the single admin account through signup, then run `database/assign_admin_role.sql` to promote it. The Forgot password form posts the email and new password to `/api/v1/iam/password/email`, which hashes the new password and calls `sp_update_user_password_by_email`. Settings profile updates and Admin user edits call `sp_update_user`. The signed-in username and selected role appear in the dashboard profile menu. Admin navigation is filtered by the selected mode; standard users see the VM area. That role filtering is currently a frontend display rule; the API does not yet validate a server-side session or enforce role permissions.
+
+The dashboard reads regions, zones, racks, server capacity, and server count from the existing infrastructure API. Billing is connected to the procedures in `database/stored_procedures/BILLING/billing_procedures.sql`: admins can update prices, create coupons, generate project/monthly invoices, apply coupons to their own projects, save payment methods, and pay their own invoices. The billing tables and list data use read-only SQL queries because the supplied Billing procedure file has no read procedures. Run that SQL file in the target MySQL schema before using the billing actions. VM allocation, update, delete, and listing use the lowercase procedures in `database/stored_procedures/Resources/resource_procedures.sql`; update/delete release and reserve the corresponding server capacity, and delete preserves the audit/invoice references by marking the VM terminated. Run the Resource procedure file after its supporting tables and Infrastructure capacity procedures exist. Monitoring history and alerts still await their APIs. Values that have not been returned by the backend are shown as unavailable instead of sample totals.
+
+To create the one Admin account without storing its password in source code, run `python3 database/create_default_admin.py` from the repository root after installing the backend requirements and database procedures. The script asks for the password in the terminal, creates `admin@gmail.com` with username `admin` if it does not exist, and promotes it to Admin. If that email already exists, it updates the password through `sp_update_user_password_by_email` and ensures the Admin role.
+
+See [`database/REQUIRED_STORED_PROCEDURES.md`](../database/REQUIRED_STORED_PROCEDURES.md) for the procedures already present and the short list needed to connect the remaining screens.

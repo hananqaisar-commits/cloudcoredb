@@ -46,6 +46,14 @@
                 <label class="auth-label" for="sign-in-email">Work email</label>
                 <input class="auth-input" id="sign-in-email" name="email" type="email" autocomplete="username" placeholder="you@company.com" required />
 
+                <fieldset class="login-role-choice">
+                  <legend class="auth-label">Sign in as</legend>
+                  <div class="login-role-options">
+                    <label><input type="radio" name="login_role" value="user" checked /><span>User</span></label>
+                    <label><input type="radio" name="login_role" value="admin" /><span>Admin</span></label>
+                  </div>
+                </fieldset>
+
                 <div class="auth-label-row"><label class="auth-label" for="sign-in-password">Password</label><button class="auth-text-button" type="button" data-action="forgot-password">Forgot password?</button></div>
                 <div class="password-field"><input class="auth-input" id="sign-in-password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required minlength="8" /><button class="password-toggle" type="button" data-password-toggle="sign-in-password" aria-label="Show password" aria-pressed="false">Show</button></div>
 
@@ -87,6 +95,25 @@
                 <p class="auth-message" id="create-account-message" role="status" aria-live="polite" hidden></p>
               </form>
               <p class="auth-switch-copy">Already have an account? <button type="button" class="auth-inline-link" data-auth-mode="sign-in">Sign in</button></p>
+            </section>
+
+            <section class="auth-panel" id="reset-password-panel" hidden>
+              <div class="auth-heading">
+                <span class="auth-kicker"><span class="status-dot good"></span>Account recovery</span>
+                <h1>Reset your password</h1>
+                <p>Enter the account email and choose a new password.</p>
+              </div>
+              <form class="auth-form" id="reset-password-form">
+                <label class="auth-label" for="reset-email">Account email</label>
+                <input class="auth-input" id="reset-email" name="email" type="email" autocomplete="email" placeholder="you@company.com" required />
+                <label class="auth-label" for="reset-password">New password</label>
+                <div class="password-field"><input class="auth-input" id="reset-password" name="new_password" type="password" autocomplete="new-password" placeholder="At least 8 characters" minlength="8" required /><button class="password-toggle" type="button" data-password-toggle="reset-password" aria-label="Show password" aria-pressed="false">Show</button></div>
+                <label class="auth-label" for="reset-confirm-password">Confirm new password</label>
+                <div class="password-field"><input class="auth-input" id="reset-confirm-password" name="confirm_password" type="password" autocomplete="new-password" placeholder="Re-enter your new password" minlength="8" required /><button class="password-toggle" type="button" data-password-toggle="reset-confirm-password" aria-label="Show password" aria-pressed="false">Show</button></div>
+                <button class="auth-submit" type="submit">Update password <svg class="icon"><use href="#auth-arrow" /></svg></button>
+                <p class="auth-message" id="reset-password-message" role="status" aria-live="polite" hidden></p>
+              </form>
+              <p class="auth-switch-copy">Remembered your password? <button type="button" class="auth-inline-link" data-action="back-to-sign-in">Back to sign in</button></p>
             </section>
           </div>
 

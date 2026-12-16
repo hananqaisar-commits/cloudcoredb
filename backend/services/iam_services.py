@@ -2,11 +2,15 @@ from backend.repositories.iam_repositries import (
     assign_role_to_user,
     change_password_by_email,
     change_password_by_id,
+    get_all_roles,
+    get_all_users,
     get_user_by_email,
     get_user_id,
     get_user_password_by_id,
+    get_user_profile,
     get_user_roles,
     insert_user,
+    remove_role_from_user,
     update_user
 )
 from backend.core.security import password_hash, password_matches
@@ -35,6 +39,9 @@ def sign_in_user(user):
 def user_exists(user_id):
     return get_user_id(user_id) is not None
 
+def get_profile(user_id):
+    return get_user_profile(user_id)
+
 def update_user_profile(user_id, user):
     return update_user({
         "user_id": user_id,
@@ -58,6 +65,39 @@ def get_roles_for_user(user_id):
         for row in rows
     ]
 
+def list_users():
+    rows=get_all_users()
+    users={}
+    for row in rows:
+        user_id=row[0]
+        if user_id not in users:
+            users[user_id]={
+                "user_id": user_id,
+                "first_name": row[1],
+                "middle_name": row[2],
+                "last_name": row[3],
+                "user_name": row[4],
+                "email": row[5],
+                "created_at": row[6],
+                "roles": []
+            }
+        if row[7] is not None:
+            users[user_id]["roles"].append({
+                "role_id": row[7],
+                "role_name": row[8]
+            })
+    return list(users.values())
+
+def list_roles():
+    rows=get_all_roles()
+    return [
+        {"role_id": row[0], "role_name": row[1]}
+        for row in rows
+    ]
+
+def remove_user_role(user_id, role_id):
+    return remove_role_from_user(user_id, role_id)
+
 def update_user_password(user_id, current_password, new_password):
     current_hash=get_user_password_by_id(user_id)
     if not current_hash or not password_matches(current_password, current_hash):
@@ -68,4 +108,7 @@ def update_user_password_by_email(email, current_password, new_password):
     user_data=get_user_by_email(str(email))
     if not user_data or not password_matches(current_password, user_data[2]):
         return False
+    return change_password_by_email(str(email), password_hash(new_password))
+
+def reset_user_password_by_email(email, new_password):
     return change_password_by_email(str(email), password_hash(new_password))

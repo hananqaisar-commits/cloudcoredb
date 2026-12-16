@@ -1,13 +1,18 @@
 "use strict";
 
 (() => {
+  const API_BASE_URL = "http://127.0.0.1:8000/api/v1";
+  const ACCOUNT_STORAGE_KEY = "cloudcoredb.user";
   const signInPanel = document.querySelector("#sign-in-panel");
   const createPanel = document.querySelector("#create-account-panel");
+  const resetPanel = document.querySelector("#reset-password-panel");
   const modeButtons = [...document.querySelectorAll("[data-auth-mode]")];
   const signInForm = document.querySelector("#sign-in-form");
   const createForm = document.querySelector("#create-account-form");
+  const resetForm = document.querySelector("#reset-password-form");
   const signInMessage = document.querySelector("#sign-in-message");
   const createMessage = document.querySelector("#create-account-message");
+  const resetMessage = document.querySelector("#reset-password-message");
   const createPassword = document.querySelector("#create-password");
   const confirmPassword = document.querySelector("#confirm-password");
   const createName = document.querySelector("#create-name");
@@ -80,10 +85,19 @@
     element.hidden = true;
   }
 
+  function getApiError(result, fallback) {
+    if (typeof result?.detail === "string") return result.detail;
+    if (Array.isArray(result?.detail)) {
+      return result.detail.map((item) => item.msg).filter(Boolean).join(" ") || fallback;
+    }
+    return fallback;
+  }
+
   function setMode(mode, updateAddress = true) {
     const creating = mode === "create-account";
     signInPanel.hidden = creating;
     createPanel.hidden = !creating;
+    resetPanel.hidden = true;
     enterPanel(creating ? createPanel : signInPanel);
 
     document.querySelector("#sign-in-tab").setAttribute("aria-selected", String(!creating));
@@ -93,10 +107,28 @@
     document.title = creating ? "Create account · CloudCoreDB" : "Sign in · CloudCoreDB";
     clearMessage(signInMessage);
     clearMessage(createMessage);
+    clearMessage(resetMessage);
 
     if (updateAddress) history.replaceState(null, "", creating ? "#create-account" : "#sign-in");
     const firstInput = creating ? document.querySelector("#create-name") : document.querySelector("#sign-in-email");
     firstInput.focus({ preventScroll: true });
+  }
+
+  function showPasswordReset() {
+    signInPanel.hidden = true;
+    createPanel.hidden = true;
+    resetPanel.hidden = false;
+    document.querySelectorAll(".auth-mode").forEach((button) => {
+      button.classList.remove("is-active");
+      button.setAttribute("aria-selected", "false");
+    });
+    document.title = "Reset password · CloudCoreDB";
+    history.replaceState(null, "", "#reset-password");
+    clearMessage(resetMessage);
+    const signInEmail = document.querySelector("#sign-in-email").value.trim();
+    document.querySelector("#reset-email").value = signInEmail;
+    enterPanel(resetPanel);
+    document.querySelector("#reset-email").focus({ preventScroll: true });
   }
 
   modeButtons.forEach((button) => {
@@ -119,13 +151,117 @@
   });
 
   document.querySelector("[data-action='forgot-password']").addEventListener("click", () => {
-    showMessage(signInMessage, "Password reset will be available when authentication is connected.");
+    showPasswordReset();
   });
 
-  signInForm.addEventListener("submit", (event) => {
+  document.querySelector("[data-action='back-to-sign-in']").addEventListener("click", () => setMode("sign-in"));
+
+  resetForm.addEventListener("input", () => {
+    document.querySelector("#reset-confirm-password").setCustomValidity("");
+    clearMessage(resetMessage);
+  });
+
+  resetForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const newPassword = document.querySelector("#reset-password").value;
+    const confirmPasswordInput = document.querySelector("#reset-confirm-password");
+    confirmPasswordInput.setCustomValidity(
+      newPassword === confirmPasswordInput.value ? "" : "Passwords do not match."
+    );
+    if (!resetForm.reportValidity()) return;
+
+    const submitButton = resetForm.querySelector("button[type='submit']");
+    submitButton.disabled = true;
+    showMessage(resetMessage, "Updating password…");
+    try {
+      const response = await fetch(`${API_BASE_URL}/iam/password/email`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          email: resetForm.elements.email.value.trim(),
+          new_password: newPassword
+        })
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) {
+        showMessage(resetMessage, getApiError(result, "Password could not be updated. Check the account email."), true);
+        return;
+      }
+      document.querySelector("#sign-in-email").value = resetForm.elements.email.value.trim();
+      resetForm.reset();
+      showMessage(resetMessage, "Password updated. You can now sign in.");
+      window.setTimeout(() => setMode("sign-in"), 1100);
+    } catch (error) {
+      console.error("Password reset request failed:", error);
+      showMessage(resetMessage, "Could not reach the API. Make sure the backend is running on port 8000.", true);
+    } finally {
+      submitButton.disabled = false;
+    }
+  });
+
+  signInForm.addEventListener("input", () => clearMessage(signInMessage));
+
+  signInForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!signInForm.reportValidity()) return;
-    showMessage(signInMessage, "Your sign-in form is ready. Authentication will work after the backend is connected.");
+
+    const submitButton = signInForm.querySelector("button[type='submit']");
+    submitButton.disabled = true;
+    showMessage(signInMessage, "Signing in…");
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/iam/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: signInForm.elements.email.value.trim(),
+          password: signInForm.elements.password.value
+        })
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) {
+        showMessage(signInMessage, getApiError(result, "Sign-in failed. Check your email and password."), true);
+        return;
+      }
+
+      const rolesResponse = await fetch(`${API_BASE_URL}/iam/user/${result.user_id}/roles`, { cache: "no-store" });
+      const roleRows = await rolesResponse.json().catch(() => null);
+      if (!rolesResponse.ok || !Array.isArray(roleRows)) {
+        showMessage(signInMessage, "Could not load this account's roles. Try again after the IAM procedures are available.", true);
+        return;
+      }
+      const roles = roleRows.map((role) => String(role.role_name || "").trim()).filter(Boolean);
+      let loginMode = signInForm.elements.login_role.value;
+      const normalizedRoles = roles.map((role) => role.toLowerCase());
+      const hasAdminRole = normalizedRoles.some((role) => ["admin", "administrator"].includes(role));
+      const hasUserRole = normalizedRoles.some((role) => ["user", "standard user"].includes(role));
+      if (loginMode === "admin" && !hasAdminRole) {
+        showMessage(signInMessage, "This account does not have the Admin role. Ask your administrator to assign it.", true);
+        return;
+      }
+      if (loginMode === "user" && !hasUserRole) {
+        if (hasAdminRole) {
+          loginMode = "admin";
+        } else {
+          showMessage(signInMessage, "This account does not have the User role. Ask your administrator to assign it.", true);
+          return;
+        }
+      }
+      if (hasAdminRole) loginMode = "admin";
+      signInForm.elements.login_role.value = loginMode;
+      const account = { user_id: result.user_id, user_name: result.user_name, roles, login_mode: loginMode };
+      localStorage.removeItem(ACCOUNT_STORAGE_KEY);
+      sessionStorage.removeItem(ACCOUNT_STORAGE_KEY);
+      const storage = signInForm.elements.remember.checked ? localStorage : sessionStorage;
+      storage.setItem(ACCOUNT_STORAGE_KEY, JSON.stringify(account));
+      showMessage(signInMessage, "Signed in. Opening your workspace…");
+      window.setTimeout(() => { window.location.href = "./dashboard.html#overview"; }, 300);
+    } catch (error) {
+      console.error("Sign-in request failed:", error);
+      showMessage(signInMessage, "Could not reach the CloudCoreDB API. Make sure the backend is running on port 8000.", true);
+    } finally {
+      submitButton.disabled = false;
+    }
   });
 
   createForm.addEventListener("input", () => {
@@ -154,7 +290,7 @@
     showMessage(createMessage, "Creating your account…");
 
     try {
-      const response = await fetch("http://127.0.0.1:8000/api/v1/iam/createUser", {
+      const response = await fetch(`${API_BASE_URL}/iam/createUser`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -169,13 +305,15 @@
       });
       const result = await response.json().catch(() => null);
       if (!response.ok) {
-        const detail = typeof result?.detail === "string" ? result.detail : "Account creation failed. Please try again.";
-        showMessage(createMessage, detail, true);
+        showMessage(createMessage, getApiError(result, "Account creation failed. Please try again."), true);
         return;
       }
 
-      showMessage(createMessage, "Your account was created successfully.");
+      const email = createForm.elements.email.value.trim();
       createForm.reset();
+      document.querySelector("#sign-in-email").value = email;
+      setMode("sign-in");
+      showMessage(signInMessage, "Account created. Sign in with your new credentials.");
     } catch (error) {
       console.error("Account creation request failed:", error);
       const apiIsHealthy = await fetch("http://127.0.0.1:8000/openapi.json", { cache: "no-store" })

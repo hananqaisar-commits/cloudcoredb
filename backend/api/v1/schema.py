@@ -27,3 +27,7 @@ class changePassword(BaseModel):
 
 class changePasswordByEmail(changePassword):
     email:EmailStr
+
+class resetPasswordByEmail(BaseModel):
+    email:EmailStr
+    new_password:str = Field(min_length=8)

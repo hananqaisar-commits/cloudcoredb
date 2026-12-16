@@ -57,12 +57,59 @@ def get_user_id(user_id):
             cursor.close()
         connection.close()
 
+def get_user_profile(user_id):
+    connection=get_connection()
+    cursor=None
+    try:
+        cursor=connection.cursor(dictionary=True)
+        cursor.execute(
+            "SELECT pk_user_id, first_name, middle_name, last_name, user_name, email FROM iam_users WHERE pk_user_id = %s",
+            (user_id,)
+        )
+        return cursor.fetchone()
+    finally:
+        if cursor:
+            cursor.close()
+        connection.close()
+
 def get_user_roles(user_id):
     connection=get_connection()
     cursor=None
     try:
         cursor=connection.cursor()
         cursor.callproc("sp_get_user_role", (user_id,))
+        for result in cursor.stored_results():
+            roles=result.fetchall()
+            result.close()
+            return roles
+        return []
+    finally:
+        if cursor:
+            cursor.close()
+        connection.close()
+
+def get_all_users():
+    connection=get_connection()
+    cursor=None
+    try:
+        cursor=connection.cursor()
+        cursor.callproc("sp_get_all_users")
+        for result in cursor.stored_results():
+            users=result.fetchall()
+            result.close()
+            return users
+        return []
+    finally:
+        if cursor:
+            cursor.close()
+        connection.close()
+
+def get_all_roles():
+    connection=get_connection()
+    cursor=None
+    try:
+        cursor=connection.cursor()
+        cursor.callproc("sp_get_all_roles")
         for result in cursor.stored_results():
             roles=result.fetchall()
             result.close()
@@ -119,6 +166,22 @@ def assign_role_to_user(user_id, role_id):
     try:
         cursor=connection.cursor()
         cursor.callproc("sp_assign_role_to_user", (user_id, role_id))
+        connection.commit()
+        return True
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        if cursor:
+            cursor.close()
+        connection.close()
+
+def remove_role_from_user(user_id, role_id):
+    connection=get_connection()
+    cursor=None
+    try:
+        cursor=connection.cursor()
+        cursor.callproc("sp_remove_role_from_user", (user_id, role_id))
         connection.commit()
         return True
     except Exception:

@@ -1,30 +1,24 @@
 "use strict";
 
 (() => {
+  const API_BASE_URL = "http://127.0.0.1:8000/api/v1";
+  const ACCOUNT_STORAGE_KEY = "cloudcoredb.user";
   const routeInfo = {
     overview: { view: "overview", title: "Dashboard", breadcrumb: "Overview", subtitle: "Monitor your cloud infrastructure at a glance." },
-    "infra-kar": { view: "region", title: "Karachi infrastructure", breadcrumb: "Karachi", subtitle: "Live capacity and instances in Karachi, Pakistan." },
-    "infra-lhr": { view: "region", title: "Lahore infrastructure", breadcrumb: "Lahore", subtitle: "Live capacity and instances in Lahore, Pakistan." },
-    "infra-isb": { view: "region", title: "Islamabad infrastructure", breadcrumb: "Islamabad", subtitle: "Live capacity and instances in Islamabad, Pakistan." },
-    monitoring: { view: "monitoring", title: "Resource monitoring", breadcrumb: "Monitoring", subtitle: "Track capacity and service health across your regions." },
-    alerts: { view: "alerts", title: "Alert system", breadcrumb: "Alerts", subtitle: "Review infrastructure events and resolve issues." },
-    activity: { view: "activity", title: "Recent activity", breadcrumb: "Activity log", subtitle: "Changes made across your CloudCoreDB workspace." },
-    identity: { view: "identity", title: "Identity & access", breadcrumb: "Identity & access", subtitle: "Manage the people and permissions for your infrastructure." },
-    settings: { view: "settings", title: "Workspace settings", breadcrumb: "Settings", subtitle: "Set preferences for your CloudCoreDB workspace." },
+    vms: { view: "vms", title: "Virtual machines", breadcrumb: "Virtual machines", subtitle: "View and manage your virtual machines." },
+    monitoring: { view: "monitoring", title: "Resource monitoring", breadcrumb: "Monitoring", subtitle: "Track capacity and service health across your regions.", adminOnly: true },
+    alerts: { view: "alerts", title: "Alert system", breadcrumb: "Alerts", subtitle: "Review infrastructure events and resolve issues.", adminOnly: true },
+    activity: { view: "activity", title: "Recent activity", breadcrumb: "Activity log", subtitle: "Changes made across your CloudCoreDB workspace.", adminOnly: true },
+    identity: { view: "identity", title: "Identity & access", breadcrumb: "Identity & access", subtitle: "Manage the people and permissions for your infrastructure.", adminOnly: true },
+    billing: { view: "billing", title: "Billing", breadcrumb: "Billing", subtitle: "Review usage, invoices, and payment details.", adminOnly: true },
+    settings: { view: "settings", title: "Settings", breadcrumb: "Settings", subtitle: "Update your profile and workspace preferences." },
     help: { view: "help", title: "Help & support", breadcrumb: "Help & support", subtitle: "Find answers and get help with your infrastructure." }
   };
 
-  const regions = {
-    "infra-kar": { name: "Karachi", location: "Karachi, Sindh", code: "PK-KHI-1", vms: "64", storage: "2.1", cpu: 58, memory: 44, storageUse: 71, health: "Healthy", caption: "All services operational" },
-    "infra-lhr": { name: "Lahore", location: "Lahore, Punjab", code: "PK-LHR-1", vms: "42", storage: "1.5", cpu: 61, memory: 52, storageUse: 64, health: "Healthy", caption: "All services operational" },
-    "infra-isb": { name: "Islamabad", location: "Islamabad, ICT", code: "PK-ISB-1", vms: "22", storage: "1.2", cpu: 83, memory: 67, storageUse: 84, health: "Attention", caption: "2 services need a review" }
-  };
-
-  const rangeData = {
-    "24h": { cpu: 62, memory: 48, storage: 71 },
-    "7d": { cpu: 57, memory: 52, storage: 69 },
-    "30d": { cpu: 53, memory: 46, storage: 65 }
-  };
+  let liveRegionData = null;
+  let liveInfrastructure = null;
+  let billingData = null;
+  let resourceVms = [];
 
   const pageTitle = document.querySelector("#page-title");
   const pageSubtitle = document.querySelector("#page-subtitle");
@@ -43,19 +37,834 @@
   const profilePopover = document.querySelector(".profile-popover");
   const actionDialog = document.querySelector("#action-dialog");
   const actionForm = document.querySelector("#action-form");
+  const userEditDialog = document.querySelector("#user-edit-dialog");
+  const userEditForm = document.querySelector("#user-edit-form");
   const toastRegion = document.querySelector("#toast-region");
   const actionName = document.querySelector("#action-name");
   const actionNameLabel = document.querySelector("label[for='action-name']");
   const actionRegionLabel = document.querySelector("label[for='action-region']");
   const actionRegion = document.querySelector("#action-region");
+  const vmOptions = document.querySelector("#vm-options");
   const dialogTitle = document.querySelector("#dialog-title");
   const dialogCopy = document.querySelector("#dialog-copy");
   const dialogSubmit = document.querySelector("#dialog-submit");
   const dialogIconUse = document.querySelector("#dialog-icon use");
   let currentRoute = "overview";
+  let isAdmin = false;
+  let iamUsers = [];
+  let iamRoles = [];
   let toastTimer = 0;
   let revealObserver = null;
   let headingAnimation = null;
+
+  function getSignedInAccount() {
+    try {
+      const stored = localStorage.getItem(ACCOUNT_STORAGE_KEY) || sessionStorage.getItem(ACCOUNT_STORAGE_KEY);
+      return stored ? JSON.parse(stored) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function getApiData(path) {
+    const response = await fetch(`${API_BASE_URL}${path}`, {
+      headers: { Accept: "application/json" },
+      cache: "no-store"
+    });
+    const result = await response.json().catch(() => null);
+    if (!response.ok) {
+      const detail = typeof result?.detail === "string" ? result.detail : "The infrastructure request failed.";
+      throw new Error(detail);
+    }
+    return result;
+  }
+
+  async function sendApiData(path, method, data) {
+    const response = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: data ? JSON.stringify(data) : undefined
+    });
+    const result = await response.json().catch(() => null);
+    if (!response.ok) {
+      const detail = typeof result?.detail === "string" ? result.detail : "The account request failed.";
+      throw new Error(detail);
+    }
+    return result;
+  }
+
+  function getRegionRoute(region) {
+    return `infra-${region.id}`;
+  }
+
+  function sumField(rows, field) {
+    return rows.reduce((total, row) => total + (Number(row[field]) || 0), 0);
+  }
+
+  function getPercentage(used, total) {
+    return total > 0 ? Math.round((used / total) * 100) : 0;
+  }
+
+  function getServerState(status) {
+    const normalized = String(status || "unknown").toLowerCase();
+    if (normalized === "active") return { label: "Active", className: "running" };
+    if (normalized === "maintenance") return { label: "Maintenance", className: "warning" };
+    if (normalized === "offline") return { label: "Offline", className: "stopped" };
+    return { label: normalized, className: "" };
+  }
+
+  function renderRegionServers(region) {
+    const tbody = document.querySelector("#region-server-rows");
+    if (!tbody || !Array.isArray(region.servers)) return;
+    if (!region.servers.length) {
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 5;
+      cell.textContent = "No compute servers are registered in this region yet.";
+      row.append(cell);
+      tbody.replaceChildren(row);
+      return;
+    }
+
+    const rows = region.servers.map((server) => {
+      const row = document.createElement("tr");
+      const hostname = document.createElement("td");
+      const hostnameText = document.createElement("strong");
+      hostnameText.textContent = server.hostname || `Server ${server.id}`;
+      hostname.append(hostnameText);
+      const capacity = document.createElement("td");
+      capacity.textContent = `${server.total_cpu} CPU · ${server.total_ram_gb} GB RAM · ${server.total_disk_gb} GB disk`;
+      const zone = document.createElement("td");
+      zone.textContent = region.zoneByRack.get(Number(server.fk_rack_id)) || "Unassigned";
+      const cpu = document.createElement("td");
+      cpu.textContent = `${getPercentage(Number(server.used_cpu), Number(server.total_cpu))}%`;
+      const statusCell = document.createElement("td");
+      const status = getServerState(server.status);
+      const badge = document.createElement("span");
+      badge.className = `table-status ${status.className}`.trim();
+      badge.textContent = status.label;
+      statusCell.append(badge);
+      row.append(hostname, capacity, zone, cpu, statusCell);
+      return row;
+    });
+    tbody.replaceChildren(...rows);
+  }
+
+  async function loadLiveInfrastructure() {
+    if (!isAdmin) return;
+    try {
+      const [apiRegions, servers, serverCount] = await Promise.all([
+        getApiData("/infra/regions"),
+        getApiData("/infra/servers"),
+        getApiData("/infra/servers/count")
+      ]);
+
+      const detailRows = await Promise.all(apiRegions.map(async (region) => {
+        const zones = await getApiData(`/infra/regions/${region.id}/zones`);
+        const zoneRows = await Promise.all(zones.map(async (zone) => ({
+          zone,
+          racks: await getApiData(`/infra/zones/${zone.id}/racks`)
+        })));
+        const zoneByRack = new Map();
+        zoneRows.forEach(({ zone, racks }) => {
+          racks.forEach((rack) => zoneByRack.set(Number(rack.id), zone.name));
+        });
+        const rackIds = new Set([...zoneByRack.keys()]);
+        const regionServers = servers.filter((server) => rackIds.has(Number(server.fk_rack_id)));
+        const cpu = getPercentage(sumField(regionServers, "used_cpu"), sumField(regionServers, "total_cpu"));
+        const memory = getPercentage(sumField(regionServers, "used_ram_gb"), sumField(regionServers, "total_ram_gb"));
+        const storageUse = getPercentage(sumField(regionServers, "used_disk_gb"), sumField(regionServers, "total_disk_gb"));
+        const offline = regionServers.some((server) => String(server.status).toLowerCase() === "offline");
+        const maintenance = regionServers.some((server) => String(server.status).toLowerCase() === "maintenance");
+        const allActive = regionServers.length > 0 && regionServers.every((server) => String(server.status).toLowerCase() === "active");
+        const health = !regionServers.length ? "No servers" : offline ? "Attention" : maintenance ? "Maintenance" : allActive ? "Healthy" : "Unknown";
+
+        return {
+          route: getRegionRoute(region),
+          id: Number(region.id),
+          name: region.name,
+          location: [region.name, region.country].filter(Boolean).join(", "),
+          code: `REG-${region.id}`,
+          serverCount: String(regionServers.length),
+          storage: (sumField(regionServers, "used_disk_gb") / 1024).toFixed(1),
+          cpu,
+          memory,
+          storageUse,
+          health,
+          caption: regionServers.length
+            ? `${regionServers.length} compute server${regionServers.length === 1 ? "" : "s"} registered`
+            : "No compute servers are registered yet",
+          zoneCount: zones.length,
+          servers: regionServers,
+          zoneByRack
+        };
+      }));
+
+      liveInfrastructure = { regions: detailRows, servers, totalServers: Number(serverCount.total_servers) || 0 };
+      liveRegionData = Object.fromEntries(detailRows.filter((region) => region.route).map((region) => [region.route, region]));
+      detailRows.forEach((region) => {
+        routeInfo[region.route] = {
+          view: "region",
+          title: `${region.name} infrastructure`,
+          breadcrumb: region.name,
+          subtitle: `Live server capacity in ${region.location}.`,
+          adminOnly: true
+        };
+      });
+      renderRegionNavigation(detailRows);
+      const activeRegions = apiRegions.filter((region) => String(region.status).toLowerCase() === "active").length;
+      const usedDiskTB = (sumField(servers, "used_disk_gb") / 1024).toFixed(1);
+      document.querySelector("#overview-server-count").textContent = String(liveInfrastructure.totalServers);
+      document.querySelector("#overview-region-count").textContent = String(activeRegions);
+      document.querySelector("#overview-region-total").textContent = String(apiRegions.length);
+      document.querySelector("#overview-storage-used").textContent = usedDiskTB;
+      document.querySelector("#overview-zone-count").textContent = String(detailRows.reduce((total, region) => total + region.zoneCount, 0));
+      const liveStatus = document.querySelector("#infra-live-status");
+      liveStatus.classList.remove("is-neutral");
+      liveStatus.innerHTML = '<span class="status-dot good"></span>Live infrastructure data';
+      const monitoringStatus = document.querySelector("#monitoring-data-status");
+      monitoringStatus.classList.remove("is-neutral");
+      monitoringStatus.innerHTML = '<span class="status-dot good"></span>Live data';
+
+      const totals = {
+        cpuUsed: sumField(servers, "used_cpu"),
+        cpuTotal: sumField(servers, "total_cpu"),
+        memoryUsed: sumField(servers, "used_ram_gb"),
+        memoryTotal: sumField(servers, "total_ram_gb"),
+        diskUsed: sumField(servers, "used_disk_gb"),
+        diskTotal: sumField(servers, "total_disk_gb")
+      };
+      const utilization = {
+        cpu: getPercentage(totals.cpuUsed, totals.cpuTotal),
+        memory: getPercentage(totals.memoryUsed, totals.memoryTotal),
+        storage: getPercentage(totals.diskUsed, totals.diskTotal)
+      };
+      Object.entries(utilization).forEach(([key, value]) => {
+        document.querySelector(`#overview-${key}-value`).textContent = `${value}%`;
+        document.querySelector(`#overview-${key}-bar`).style.setProperty("--value", `${value}%`);
+      });
+      document.querySelector("#overview-cpu-total").textContent = `${totals.cpuUsed} of ${totals.cpuTotal} vCPU`;
+      document.querySelector("#overview-memory-total").textContent = `${totals.memoryUsed} of ${totals.memoryTotal} GB`;
+      document.querySelector("#overview-storage-total").textContent = `${(totals.diskUsed / 1024).toFixed(1)} of ${(totals.diskTotal / 1024).toFixed(1)} TB`;
+      document.querySelector("#monitoring-cpu-value").textContent = `${utilization.cpu}%`;
+      document.querySelector("#monitoring-cpu-chart-value").textContent = `${utilization.cpu}%`;
+      document.querySelector("#monitoring-cpu-bar").style.setProperty("--value", `${utilization.cpu}%`);
+      document.querySelector("#monitoring-cpu-total").textContent = `${totals.cpuUsed} of ${totals.cpuTotal} vCPU`;
+      document.querySelector("#monitoring-memory-value").textContent = String(totals.memoryUsed);
+      document.querySelector("#monitoring-memory-caption").textContent = `${totals.memoryTotal} GB total capacity`;
+      document.querySelector("#monitoring-memory-chart-value").textContent = `${utilization.memory}%`;
+      document.querySelector("#monitoring-memory-bar").style.setProperty("--value", `${utilization.memory}%`);
+      document.querySelector("#monitoring-memory-total").textContent = `${totals.memoryUsed} of ${totals.memoryTotal} GB`;
+      document.querySelector("#monitoring-storage-value").textContent = `${utilization.storage}%`;
+      document.querySelector("#monitoring-storage-bar").style.setProperty("--value", `${utilization.storage}%`);
+      document.querySelector("#monitoring-storage-total").textContent = `${(totals.diskUsed / 1024).toFixed(1)} of ${(totals.diskTotal / 1024).toFixed(1)} TB`;
+
+      renderRegionSummary(detailRows);
+      document.querySelector("#region-summary-caption").textContent = `${apiRegions.length} configured region${apiRegions.length === 1 ? "" : "s"}`;
+
+      const healthyRegions = detailRows.filter((region) => region.health === "Healthy").length;
+      const attentionRegions = detailRows.filter((region) => region.health === "Attention" || region.health === "Maintenance").length;
+      const unknownRegions = detailRows.length - healthyRegions - attentionRegions;
+      const knownRegions = healthyRegions + attentionRegions;
+      const healthyPercent = knownRegions ? Math.round((healthyRegions / knownRegions) * 100) : 0;
+      const healthChart = document.querySelector(".health-chart");
+      healthChart.style.setProperty("--health-angle", `${healthyPercent * 3.6}deg`);
+      healthChart.setAttribute("aria-label", `${healthyRegions} healthy, ${attentionRegions} needing attention, ${unknownRegions} unknown`);
+      document.querySelector("#health-percent").textContent = knownRegions ? `${healthyPercent}%` : "—";
+      document.querySelector("#health-label").textContent = !knownRegions ? "No data" : attentionRegions ? "Attention" : "Healthy";
+      document.querySelector("#healthy-region-count").textContent = String(healthyRegions);
+      document.querySelector("#attention-region-count").textContent = String(attentionRegions);
+      document.querySelector("#unknown-region-count").textContent = String(unknownRegions);
+      document.querySelector("#health-summary-text").textContent = detailRows.length
+        ? `${healthyRegions} healthy · ${attentionRegions} need attention · ${unknownRegions} unknown`
+        : "No infrastructure health data";
+      const healthDot = document.querySelector("#health-summary-dot");
+      healthDot.classList.toggle("good", knownRegions > 0 && attentionRegions === 0 && unknownRegions === 0);
+      healthDot.classList.toggle("warning", attentionRegions > 0);
+      healthDot.classList.toggle("neutral", attentionRegions === 0 && (healthyRegions === 0 || unknownRegions > 0));
+      document.querySelector("#alert-healthy-regions").textContent = String(healthyRegions);
+
+      if (currentRoute.startsWith("infra-")) updateRegion(currentRoute);
+      showToast("Live infrastructure loaded from CloudCoreDB.");
+    } catch (error) {
+      console.error("Could not load live infrastructure:", error);
+      const liveStatus = document.querySelector("#infra-live-status");
+      liveStatus.classList.add("is-neutral");
+      liveStatus.innerHTML = '<span class="status-dot neutral"></span>Infrastructure data unavailable';
+      const monitoringStatus = document.querySelector("#monitoring-data-status");
+      monitoringStatus.classList.add("is-neutral");
+      monitoringStatus.innerHTML = '<span class="status-dot neutral"></span>Data unavailable';
+      showToast("Could not load live infrastructure. Check the backend connection.", true);
+    }
+  }
+
+  async function loadVmResources() {
+    const account = getSignedInAccount();
+    if (!account?.user_id) return;
+    try {
+      const [regions, resourceOptions, vms] = await Promise.all([
+        getApiData("/infra/regions"),
+        getApiData(`/resources/options?user_id=${encodeURIComponent(account.user_id)}`),
+        getApiData(`/resources/vms?user_id=${encodeURIComponent(account.user_id)}`)
+      ]);
+      const regionOptions = regions.map((region) => new Option(
+        [region.name, region.country].filter(Boolean).join(", "),
+        String(region.id)
+      ));
+      actionRegion.replaceChildren(new Option("Select a region", ""), ...regionOptions);
+
+      const flavorSelect = document.querySelector("#vm-flavor");
+      flavorSelect.replaceChildren(new Option("Select a compute size", ""));
+      resourceOptions.flavors.forEach((flavor) => {
+        const option = new Option(
+          `${flavor.name} · ${flavor.cpu} CPU · ${flavor.ram_gb} GB RAM · ${flavor.disk_gb} GB disk`,
+          String(flavor.id)
+        );
+        option.dataset.cpu = String(flavor.cpu);
+        option.dataset.ram = String(flavor.ram_gb);
+        option.dataset.disk = String(flavor.disk_gb);
+        flavorSelect.append(option);
+      });
+
+      const imageSelect = document.querySelector("#vm-image");
+      imageSelect.replaceChildren(new Option("Select an OS image", ""));
+      resourceOptions.images.forEach((image) => imageSelect.append(new Option(
+        [image.name, image.os_family, image.os_version].filter(Boolean).join(" · "),
+        String(image.id)
+      )));
+
+      const projectSelect = document.querySelector("#vm-project");
+      projectSelect.replaceChildren(new Option("Select a project", ""));
+      resourceOptions.projects.forEach((project) => projectSelect.append(new Option(project.name, String(project.id))));
+      [flavorSelect, imageSelect, projectSelect].forEach((select) => {
+        select.disabled = select.options.length < 2;
+      });
+      document.querySelector("#vm-resource-empty").hidden =
+        resourceOptions.flavors.length > 0 && resourceOptions.images.length > 0 && resourceOptions.projects.length > 0;
+      resourceVms = vms;
+      renderVirtualMachines();
+      if (!isAdmin) {
+        document.querySelector("#overview-server-count").textContent = String(resourceVms.length);
+        document.querySelector("#overview-compute-caption").textContent = "Your active virtual machines";
+      }
+    } catch (error) {
+      console.error("Could not load VM resources:", error);
+      document.querySelector("#vm-list-caption").textContent = "Could not load virtual machine data.";
+      showToast(error.message || "Could not load VM resources. Check the Resource SPs.", true);
+    }
+  }
+
+  function renderVirtualMachines() {
+    const tbody = document.querySelector("#vm-rows");
+    const caption = document.querySelector("#vm-list-caption");
+    tbody.replaceChildren();
+    caption.textContent = `${resourceVms.length} virtual machine${resourceVms.length === 1 ? "" : "s"} · loaded from sp_get_all_vms`;
+    if (!resourceVms.length) {
+      const row = tbody.insertRow();
+      const cell = row.insertCell();
+      cell.colSpan = 6;
+      cell.textContent = "No virtual machines are allocated yet.";
+      return;
+    }
+
+    resourceVms.forEach((vm) => {
+      const row = tbody.insertRow();
+      const nameCell = row.insertCell();
+      const name = document.createElement("strong");
+      name.textContent = vm.name;
+      nameCell.append(name);
+      row.insertCell().textContent = `${vm.flavor_name} · ${vm.cpu} CPU · ${vm.ram_gb} GB RAM · ${vm.disk_gb} GB disk`;
+      row.insertCell().textContent = [vm.image_name, vm.os_version].filter(Boolean).join(" · ");
+      row.insertCell().textContent = vm.region_name || "—";
+      const statusCell = row.insertCell();
+      const status = document.createElement("span");
+      const normalized = String(vm.status || "unknown").toLowerCase();
+      status.className = `table-status ${normalized === "running" ? "running" : normalized === "terminated" || normalized === "evicted" ? "stopped" : normalized === "suspended" ? "warning" : ""}`.trim();
+      status.textContent = normalized;
+      statusCell.append(status);
+      const actions = row.insertCell();
+      if (["terminated", "evicted"].includes(normalized)) {
+        actions.textContent = "—";
+        return;
+      }
+      const edit = document.createElement("button");
+      edit.className = "secondary-button small-secondary";
+      edit.type = "button";
+      edit.dataset.editVmId = String(vm.id);
+      edit.textContent = "Edit";
+      const remove = document.createElement("button");
+      remove.className = "secondary-button small-secondary";
+      remove.type = "button";
+      remove.dataset.deleteVmId = String(vm.id);
+      remove.textContent = "Delete";
+      actions.append(edit, remove);
+    });
+  }
+
+  function updateVmCapacityFields() {
+    const option = document.querySelector("#vm-flavor").selectedOptions[0];
+    document.querySelector("#vm-cores").value = option?.dataset.cpu || "—";
+    document.querySelector("#vm-ram").value = option?.dataset.ram || "—";
+    document.querySelector("#vm-disk").value = option?.dataset.disk || "—";
+  }
+
+  function openVmEditor(vmId) {
+    const vm = resourceVms.find((item) => Number(item.id) === Number(vmId));
+    if (!vm) return;
+    if (!openAction("edit-vm")) return;
+    actionForm.dataset.vmId = String(vm.id);
+    actionName.value = vm.name;
+    document.querySelector("#vm-flavor").value = String(vm.flavor_id);
+    document.querySelector("#vm-image").value = String(vm.image_id);
+    document.querySelector("#vm-project").value = String(vm.project_id);
+    actionRegion.value = String(vm.region_id);
+    updateVmCapacityFields();
+  }
+
+  async function deleteVirtualMachine(vmId, button) {
+    const account = getSignedInAccount();
+    if (!window.confirm("Delete this VM and release its reserved CPU, RAM, and disk capacity?")) return;
+    button.disabled = true;
+    try {
+      await sendApiData(`/resources/vms/${encodeURIComponent(vmId)}?user_id=${encodeURIComponent(account.user_id)}`, "DELETE");
+      showToast("VM deleted and server capacity released.");
+      await loadVmResources();
+      if (isAdmin) await loadLiveInfrastructure();
+    } catch (error) {
+      showToast(error.message || "Could not delete this VM.", true);
+      button.disabled = false;
+    }
+  }
+
+  function renderIAMUsers() {
+    const tbody = document.querySelector("#user-rows");
+    const assignmentCount = iamUsers.reduce((total, user) => total + user.roles.length, 0);
+    document.querySelector("#identity-user-count").textContent = String(iamUsers.length);
+    document.querySelector("#identity-role-count").textContent = String(assignmentCount);
+    tbody.replaceChildren();
+    if (!iamUsers.length) {
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 4;
+      cell.textContent = "No user accounts are registered.";
+      row.append(cell);
+      tbody.append(row);
+      return;
+    }
+
+    iamUsers.forEach((user) => {
+      const row = document.createElement("tr");
+      const userCell = document.createElement("td");
+      const name = document.createElement("strong");
+      name.textContent = [user.first_name, user.middle_name, user.last_name].filter(Boolean).join(" ") || user.user_name;
+      const username = document.createElement("small");
+      username.textContent = user.user_name;
+      userCell.append(name, document.createElement("br"), username);
+
+      const emailCell = document.createElement("td");
+      emailCell.textContent = user.email;
+      const roleCell = document.createElement("td");
+      roleCell.textContent = user.roles.length ? user.roles.map((role) => role.role_name).join(", ") : "No role assigned";
+
+      const actionCell = document.createElement("td");
+      const actions = document.createElement("div");
+      actions.className = "iam-user-actions";
+      const editButton = document.createElement("button");
+      editButton.className = "secondary-button small-secondary";
+      editButton.type = "button";
+      editButton.textContent = "Edit";
+      editButton.dataset.editUserId = String(user.user_id);
+
+      const roleSelect = document.createElement("select");
+      roleSelect.className = "control-select iam-role-select";
+      roleSelect.setAttribute("aria-label", `Choose role for ${name.textContent}`);
+      roleSelect.append(new Option("Choose role", ""));
+      iamRoles.forEach((role) => {
+        roleSelect.append(new Option(role.role_name, String(role.role_id)));
+      });
+      if (user.roles.length) roleSelect.value = String(user.roles[0].role_id);
+
+      const assignButton = document.createElement("button");
+      assignButton.className = "secondary-button small-secondary";
+      assignButton.type = "button";
+      assignButton.textContent = "Assign";
+      assignButton.dataset.iamAction = "assign-role";
+      assignButton.dataset.userId = String(user.user_id);
+
+      const removeButton = document.createElement("button");
+      removeButton.className = "secondary-button small-secondary";
+      removeButton.type = "button";
+      removeButton.textContent = "Remove";
+      removeButton.dataset.iamAction = "remove-role";
+      removeButton.dataset.userId = String(user.user_id);
+
+      actions.append(editButton, roleSelect, assignButton, removeButton);
+      actionCell.append(actions);
+      row.append(userCell, emailCell, roleCell, actionCell);
+      tbody.append(row);
+    });
+  }
+
+  async function loadIAMUsersAndRoles() {
+    if (!isAdmin) return;
+    try {
+      const [users, roles] = await Promise.all([
+        getApiData("/iam/users"),
+        getApiData("/iam/roles")
+      ]);
+      iamUsers = users;
+      iamRoles = roles;
+      renderIAMUsers();
+      const account = getSignedInAccount();
+      const currentUser = iamUsers.find((user) => Number(user.user_id) === Number(account?.user_id));
+      if (account && currentUser) {
+        account.roles = currentUser.roles.map((role) => role.role_name);
+        account.display_name = [currentUser.first_name, currentUser.middle_name, currentUser.last_name].filter(Boolean).join(" ");
+        const storage = localStorage.getItem(ACCOUNT_STORAGE_KEY) ? localStorage : sessionStorage;
+        storage.setItem(ACCOUNT_STORAGE_KEY, JSON.stringify(account));
+        applyAccountProfile();
+        if (!isAdmin && routeInfo[currentRoute]?.adminOnly) navigate("overview");
+      }
+    } catch (error) {
+      console.error("Could not load users and roles:", error);
+      const tbody = document.querySelector("#user-rows");
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 4;
+      cell.textContent = "Could not load users and roles. Check the IAM API and stored procedures.";
+      row.append(cell);
+      tbody.replaceChildren(row);
+      showToast("Could not load IAM users and roles.", true);
+    }
+  }
+
+  function formatBillingAmount(value) {
+    return new Intl.NumberFormat("en-PK", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    }).format(Number(value) || 0);
+  }
+
+  function billingCell(row, value, strong = false) {
+    const cell = document.createElement("td");
+    if (strong) {
+      const label = document.createElement("strong");
+      label.textContent = value;
+      cell.append(label);
+    } else {
+      cell.textContent = value;
+    }
+    row.append(cell);
+    return cell;
+  }
+
+  function fillBillingSelect(select, rows, labelForRow) {
+    select.replaceChildren(new Option("Select an option", ""));
+    rows.forEach((row) => select.append(new Option(labelForRow(row), String(row.id))));
+  }
+
+  function renderBillingDashboard(data) {
+    billingData = data;
+    const account = getSignedInAccount();
+    const ownProjects = data.projects.filter((project) => Number(project.user_id) === Number(account?.user_id));
+    const ownInvoices = data.invoices.filter((invoice) => Number(invoice.user_id) === Number(account?.user_id));
+    const outstanding = data.invoices
+      .filter((invoice) => ["unpaid", "overdue"].includes(String(invoice.status).toLowerCase()))
+      .reduce((total, invoice) => total + (Number(invoice.total_amount) || 0), 0);
+    const paid = data.invoices
+      .filter((invoice) => String(invoice.status).toLowerCase() === "paid")
+      .reduce((total, invoice) => total + (Number(invoice.total_amount) || 0), 0);
+
+    document.querySelector("#billing-invoice-count").textContent = String(data.invoices.length);
+    document.querySelector("#billing-outstanding").textContent = formatBillingAmount(outstanding);
+    document.querySelector("#billing-paid-total").textContent = formatBillingAmount(paid);
+
+    fillBillingSelect(document.querySelector("#billing-flavor"), data.flavors, (flavor) => flavor.name);
+    fillBillingSelect(document.querySelector("#billing-region"), data.regions, (region) => region.name);
+    fillBillingSelect(document.querySelector("#billing-project"), data.projects, (project) => `${project.name} · #${project.id}`);
+    fillBillingSelect(document.querySelector("#billing-coupon-project"), ownProjects, (project) => project.name);
+
+    const invoiceRows = document.querySelector("#billing-invoice-rows");
+    invoiceRows.replaceChildren();
+    if (!data.invoices.length) {
+      const row = invoiceRows.insertRow();
+      const cell = row.insertCell();
+      cell.colSpan = 5;
+      cell.textContent = "No invoices have been generated yet.";
+    }
+    data.invoices.forEach((invoice) => {
+      const row = invoiceRows.insertRow();
+      billingCell(row, `#${invoice.id}`, true);
+      billingCell(row, invoice.project_name || `Project ${invoice.project_id}`);
+      billingCell(row, `${String(invoice.period_start_date).slice(0, 10)} – ${String(invoice.period_end_date).slice(0, 10)}`);
+      billingCell(row, formatBillingAmount(invoice.total_amount));
+      const statusCell = billingCell(row, "");
+      const status = document.createElement("span");
+      const normalizedStatus = String(invoice.status || "unknown").toLowerCase();
+      status.className = `table-status ${normalizedStatus === "paid" ? "running" : normalizedStatus === "overdue" ? "warning" : ""}`.trim();
+      status.textContent = normalizedStatus;
+      statusCell.append(status);
+    });
+
+    const priceRows = document.querySelector("#billing-pricing-rows");
+    priceRows.replaceChildren();
+    if (!data.pricing.length) {
+      const row = priceRows.insertRow();
+      const cell = row.insertCell();
+      cell.colSpan = 5;
+      cell.textContent = "There are no active prices yet.";
+    }
+    data.pricing.forEach((price) => {
+      const row = priceRows.insertRow();
+      billingCell(row, `${price.resource_name} ${price.item_type === "volume" ? "volume" : "VM"}`);
+      billingCell(row, price.region_name);
+      billingCell(row, price.purchase_type || "—");
+      billingCell(row, `${formatBillingAmount(price.price_per_hour)} / hr`);
+      billingCell(row, String(price.valid_from_date).slice(0, 10));
+    });
+
+    const couponRows = document.querySelector("#billing-coupon-rows");
+    couponRows.replaceChildren();
+    if (!data.coupons.length) {
+      const row = couponRows.insertRow();
+      const cell = row.insertCell();
+      cell.colSpan = 4;
+      cell.textContent = "No coupons have been created.";
+    }
+    data.coupons.forEach((coupon) => {
+      const row = couponRows.insertRow();
+      billingCell(row, coupon.code, true);
+      billingCell(row, `${coupon.discount_percent}%`);
+      billingCell(row, String(coupon.expires_date).slice(0, 10));
+      billingCell(row, `${coupon.max_uses} max${coupon.is_active ? "" : " · inactive"}`);
+    });
+
+    const methodRows = document.querySelector("#billing-method-rows");
+    methodRows.replaceChildren();
+    if (!data.payment_methods.length) {
+      const row = methodRows.insertRow();
+      const cell = row.insertCell();
+      cell.colSpan = 4;
+      cell.textContent = "No payment methods saved to your account.";
+    }
+    data.payment_methods.forEach((method) => {
+      const row = methodRows.insertRow();
+      billingCell(row, method.method_type.replaceAll("_", " "));
+      billingCell(row, `•••• ${method.last_four}`);
+      billingCell(row, method.is_default ? "Default" : "—");
+      const actionCell = document.createElement("td");
+      if (!method.is_default) {
+        const button = document.createElement("button");
+        button.className = "secondary-button small-secondary";
+        button.type = "button";
+        button.dataset.billingDefaultMethod = String(method.id);
+        button.textContent = "Make default";
+        actionCell.append(button);
+      } else {
+        actionCell.textContent = "—";
+      }
+      row.append(actionCell);
+    });
+
+    const invoiceSelect = document.querySelector("#billing-pay-invoice");
+    invoiceSelect.replaceChildren(new Option("Select an unpaid invoice", ""));
+    ownInvoices.filter((invoice) => ["unpaid", "overdue"].includes(String(invoice.status).toLowerCase()))
+      .forEach((invoice) => invoiceSelect.append(new Option(
+        `#${invoice.id} · ${invoice.project_name} · ${formatBillingAmount(invoice.total_amount)}`,
+        String(invoice.id)
+      )));
+
+    const methodSelect = document.querySelector("#billing-pay-method");
+    methodSelect.replaceChildren(new Option("Select a payment method", ""));
+    data.payment_methods.forEach((method) => methodSelect.append(new Option(
+      `${method.method_type.replaceAll("_", " ")} ···· ${method.last_four}${method.is_default ? " · default" : ""}`,
+      String(method.id)
+    )));
+  }
+
+  async function loadBillingData() {
+    if (!isAdmin) return;
+    const account = getSignedInAccount();
+    if (!account?.user_id) return;
+    try {
+      const data = await getApiData(`/billing/dashboard?user_id=${encodeURIComponent(account.user_id)}`);
+      renderBillingDashboard(data);
+    } catch (error) {
+      console.error("Could not load billing data:", error);
+      showToast(error.message || "Could not load billing data. Check the billing API and tables.", true);
+    }
+  }
+
+  async function loadUserProfile() {
+    const account = getSignedInAccount();
+    if (!account?.user_id) return;
+    try {
+      const profile = await getApiData(`/iam/user/${encodeURIComponent(account.user_id)}/profile`);
+      document.querySelector("#profile-first-name").value = profile.first_name || "";
+      document.querySelector("#profile-middle-name").value = profile.middle_name || "";
+      document.querySelector("#profile-last-name").value = profile.last_name || "";
+      account.display_name = [profile.first_name, profile.middle_name, profile.last_name].filter(Boolean).join(" ");
+      const storage = localStorage.getItem(ACCOUNT_STORAGE_KEY) ? localStorage : sessionStorage;
+      storage.setItem(ACCOUNT_STORAGE_KEY, JSON.stringify(account));
+      applyAccountProfile();
+    } catch (error) {
+      console.error("Could not load profile settings:", error);
+      showToast(error.message || "Could not load your profile.", true);
+    }
+  }
+
+  async function setDefaultBillingMethod(button) {
+    const account = getSignedInAccount();
+    try {
+      await sendApiData(`/billing/payment-methods/${button.dataset.billingDefaultMethod}/default`, "PUT", {
+        user_id: Number(account.user_id)
+      });
+      showToast("Default payment method updated.");
+      await loadBillingData();
+    } catch (error) {
+      showToast(error.message || "Could not update the default payment method.", true);
+    }
+  }
+
+  async function updateUserRole(button) {
+    const select = button.closest(".iam-user-actions").querySelector(".iam-role-select");
+    const userId = button.dataset.userId;
+    const roleId = select.value;
+    if (!roleId) {
+      showToast("Choose a role first.", true);
+      return;
+    }
+    const path = `/iam/user/${userId}/roles${button.dataset.iamAction === "remove-role" ? `/${roleId}` : ""}`;
+    const method = button.dataset.iamAction === "remove-role" ? "DELETE" : "POST";
+    try {
+      await sendApiData(path, method, method === "POST" ? { role_id: Number(roleId) } : null);
+      showToast(method === "POST" ? "Role assigned." : "Role removed.");
+      await loadIAMUsersAndRoles();
+    } catch (error) {
+      showToast(error.message || "Could not update this user's role.", true);
+    }
+  }
+
+  function openUserEditor(userId) {
+    const user = iamUsers.find((item) => Number(item.user_id) === Number(userId));
+    if (!user) return;
+    document.querySelector("#edit-user-id").value = String(user.user_id);
+    document.querySelector("#edit-first-name").value = user.first_name || "";
+    document.querySelector("#edit-middle-name").value = user.middle_name || "";
+    document.querySelector("#edit-last-name").value = user.last_name || "";
+    userEditDialog.showModal();
+  }
+
+  function applyAccountProfile() {
+    const account = getSignedInAccount();
+    const roles = Array.isArray(account?.roles) ? account.roles : [];
+    const hasAdminRole = roles.some((role) => ["admin", "administrator"].includes(String(role).trim().toLowerCase()));
+    isAdmin = account?.login_mode
+      ? account.login_mode === "admin" && hasAdminRole
+      : hasAdminRole;
+    document.querySelectorAll("[data-admin-only]").forEach((element) => element.classList.toggle("role-hidden", !isAdmin));
+    const computeLabel = document.querySelector("#overview-compute-label");
+    const computeCaption = document.querySelector("#overview-compute-caption");
+    if (!isAdmin) {
+      computeLabel.textContent = "Virtual machines";
+      computeCaption.textContent = "Loading your virtual machines";
+    } else {
+      computeLabel.textContent = "Compute servers";
+      computeCaption.textContent = "Waiting for infrastructure data";
+    }
+    if (!account) return;
+    const name = String(account.display_name || account.user_name || "CloudCoreDB user");
+    const initials = name.trim().split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "CC";
+    document.querySelector(".profile-label").textContent = name;
+    document.querySelector(".profile-button .avatar").textContent = initials;
+    document.querySelector(".profile-summary strong").textContent = name;
+    document.querySelector(".profile-summary .avatar").textContent = initials;
+    document.querySelector(".profile-summary small").textContent = isAdmin ? "Administrator" : "User";
+    const accountAction = document.querySelector(".profile-popover [data-action='open-auth']");
+    accountAction.dataset.action = "sign-out";
+    accountAction.textContent = "Sign out";
+  }
+
+  function renderRegionSummary(rows) {
+    const list = document.querySelector("#region-summary-list");
+    const empty = document.querySelector("#region-summary-empty");
+    list.replaceChildren();
+    empty.hidden = rows.length > 0;
+    rows.forEach((region) => {
+      const button = document.createElement("button");
+      button.className = "region-summary-row";
+      button.type = "button";
+      if (region.route) button.dataset.route = region.route;
+      const code = document.createElement("span");
+      code.className = "region-code";
+      code.textContent = `REG-${region.code.replace("REG-", "")}`;
+      const detail = document.createElement("span");
+      detail.className = "region-summary-name";
+      const name = document.createElement("strong");
+      name.textContent = region.name;
+      const count = document.createElement("small");
+      count.textContent = `${region.serverCount} compute servers`;
+      detail.append(name, count);
+      const state = document.createElement("span");
+      state.className = `region-state${region.health === "Attention" ? " attention" : ""}`;
+      const dot = document.createElement("i");
+      state.append(dot, document.createTextNode(region.health));
+      button.append(code, detail, state);
+      list.append(button);
+    });
+  }
+
+  function renderRegionNavigation(rows) {
+    const links = document.querySelector(".region-links");
+    const firstRegion = rows[0];
+    links.replaceChildren();
+    rows.forEach((region) => {
+      const button = document.createElement("button");
+      button.className = "region-link";
+      button.type = "button";
+      button.dataset.route = region.route;
+      const code = document.createElement("span");
+      code.className = "region-code";
+      code.textContent = `REG-${region.id}`;
+      const name = document.createElement("span");
+      name.textContent = region.name;
+      const health = document.createElement("span");
+      health.className = `region-health${region.health === "Attention" ? " warning" : ""}`;
+      button.append(code, name, health);
+      links.append(button);
+    });
+
+    const regionParent = document.querySelector(".region-parent");
+    const infraTab = document.querySelector("[data-infra-nav]");
+    const overviewRegionLink = document.querySelector("#view-regions-link");
+    const regionSelectButton = document.querySelector("#view-all-regions");
+    if (firstRegion) {
+      regionParent.dataset.route = firstRegion.route;
+      infraTab.dataset.route = firstRegion.route;
+      if (overviewRegionLink) overviewRegionLink.dataset.route = firstRegion.route;
+      if (regionSelectButton) regionSelectButton.dataset.route = firstRegion.route;
+    } else {
+      regionParent.dataset.route = "overview";
+      infraTab.dataset.route = "overview";
+    }
+
+    const routeOptions = rows.map((region) => {
+      const option = document.createElement("option");
+      option.value = region.route;
+      option.textContent = region.location;
+      return option;
+    });
+    regionSelect.replaceChildren(new Option("All regions", "all"), ...routeOptions);
+    [actionRegion, document.querySelector("#default-region")].forEach((select) => {
+      if (!select) return;
+      select.replaceChildren(new Option("Select a region", ""), ...rows.map((region) => {
+        const option = document.createElement("option");
+        option.value = String(region.id);
+        option.textContent = region.location;
+        return option;
+      }));
+    });
+  }
 
   const revealSelector = ".metric-card, .surface, .brand-panel, .simple-hero, .alert-summary, .support-card";
 
@@ -212,11 +1021,35 @@
   }
 
   function updateRegion(route) {
-    const region = regions[route];
-    if (!region) return;
+    const region = liveRegionData?.[route];
+    const networkStatus = document.querySelector(".region-info-card .table-status");
+    if (!region) {
+      document.querySelector("#region-vms").textContent = "—";
+      document.querySelector("#region-zone-count").textContent = "—";
+      document.querySelector("#region-zone-details").textContent = "—";
+      document.querySelector("#region-storage").firstChild.textContent = "— ";
+      document.querySelector("#region-storage-caption").textContent = "No server capacity data available";
+      document.querySelector("#region-util-copy").textContent = "Infrastructure data is not available";
+      document.querySelector("#region-location").textContent = "—";
+      document.querySelector("#region-code-value").textContent = "—";
+      document.querySelector("#region-health-caption").textContent = "No infrastructure data available";
+      document.querySelector(".region-health-value").textContent = "No data";
+      document.querySelector(".region-health-value").classList.remove("attention-text");
+      ["#region-cpu", "#region-memory", "#region-storage-use"].forEach((selector) => {
+        document.querySelector(selector).textContent = "—";
+      });
+      ["#region-cpu-bar", "#region-memory-bar", "#region-storage-bar"].forEach((selector) => setProgress(document.querySelector(selector), 0));
+      networkStatus.textContent = "—";
+      networkStatus.className = "table-status";
+      renderRegionServers({ servers: [] });
+      return;
+    }
 
-    document.querySelector("#region-vms").textContent = region.vms;
+    document.querySelector("#region-vms").textContent = region.serverCount;
+    document.querySelector("#region-zone-count").textContent = String(region.zoneCount);
+    document.querySelector("#region-zone-details").textContent = `${region.zoneCount} availability zone${region.zoneCount === 1 ? "" : "s"}`;
     document.querySelector("#region-storage").firstChild.textContent = `${region.storage} `;
+    document.querySelector("#region-storage-caption").textContent = `${region.storageUse}% of regional capacity`;
     document.querySelector("#region-util-copy").textContent = `Live capacity for ${region.name}`;
     document.querySelector("#region-location").textContent = region.location;
     document.querySelector("#region-code-value").textContent = region.code;
@@ -229,9 +1062,13 @@
     setProgress(document.querySelector("#region-cpu-bar"), region.cpu);
     setProgress(document.querySelector("#region-memory-bar"), region.memory);
     setProgress(document.querySelector("#region-storage-bar"), region.storageUse);
+    networkStatus.textContent = region.health;
+    networkStatus.className = `table-status${region.health === "Healthy" ? " running" : region.health === "Attention" ? " warning" : ""}`;
+    if (Array.isArray(region.servers)) renderRegionServers(region);
   }
 
   function navigate(route) {
+    if (routeInfo[route]?.adminOnly && !isAdmin) route = "overview";
     const knownRoute = Object.hasOwn(routeInfo, route);
     const info = knownRoute ? routeInfo[route] : routeInfo.overview;
     const nextRoute = knownRoute ? route : "overview";
@@ -261,8 +1098,9 @@
     if (route.startsWith("infra-")) {
       document.querySelector(".region-parent").classList.add("is-active");
       document.querySelector(".region-parent").setAttribute("aria-current", "page");
-      document.querySelector(".nav-tab[data-route='infra-kar']").classList.add("is-active");
-      document.querySelector(".nav-tab[data-route='infra-kar']").setAttribute("aria-current", "page");
+      const infraTab = document.querySelector("[data-infra-nav]");
+      infraTab.classList.add("is-active");
+      infraTab.setAttribute("aria-current", "page");
       updateRegion(route);
       regionSelect.value = route;
     } else if (route === "overview") {
@@ -299,6 +1137,9 @@
       }
     }
     if (window.location.hash !== `#${route}`) history.replaceState(null, "", `#${route}`);
+    if (routeChanged && route === "billing") loadBillingData();
+    if (routeChanged && route === "settings") loadUserProfile();
+    if (routeChanged && route === "vms") loadVmResources();
   }
 
   function showToast(message, isError = false) {
@@ -317,24 +1158,30 @@
 
   const dialogActions = {
     "launch-vm": {
-      title: "Request a virtual machine", copy: "Choose a name and region. CPU, memory, and billing options can be added later.", label: "Instance name", placeholder: "e.g. web-server-02", submit: "Send request", icon: "cloud", showRegion: true, inputType: "text", success: "VM request added to this preview."
+      title: "Request a virtual machine", copy: "Choose a name, project, compute size, and operating system.", label: "Instance name", placeholder: "Enter a VM name", submit: "Send request", icon: "cloud", showRegion: true, inputType: "text",
+    },
+    "edit-vm": {
+      title: "Update virtual machine", copy: "Change its name, compute size, operating system, or region.", label: "Instance name", placeholder: "Enter a VM name", submit: "Save VM", icon: "cloud", showRegion: true, inputType: "text",
     },
     "create-volume": {
-      title: "Create storage volume", copy: "Name the volume and choose where it should be available.", label: "Volume name", placeholder: "e.g. data-volume-02", submit: "Create volume", icon: "storage", showRegion: true, inputType: "text", success: "Volume request added to this preview."
+      title: "Create storage volume", copy: "Name the volume and choose where it should be available.", label: "Volume name", placeholder: "Enter a volume name", submit: "Create volume", icon: "storage", showRegion: true, inputType: "text",
     },
     "add-region": {
-      title: "Request a new region", copy: "Add a location to your infrastructure workspace.", label: "Region name", placeholder: "e.g. Faisalabad", submit: "Add region", icon: "pin", showRegion: false, inputType: "text", success: "Region request added to this preview."
+      title: "Request a new region", copy: "Add a location to your infrastructure workspace.", label: "Region name", placeholder: "Enter a region name", submit: "Add region", icon: "pin", showRegion: false, inputType: "text",
     },
-    "manage-access": {
-      title: "Invite a team member", copy: "Send an invitation to someone who needs workspace access.", label: "Email address", placeholder: "name@example.com", submit: "Send invitation", icon: "shield", showRegion: false, inputType: "email", success: "Invitation added to this preview."
-    }
   };
 
   function openAction(action) {
     const config = dialogActions[action];
     if (!config) return false;
+    if (action === "launch-vm" && !getSignedInAccount()) {
+      window.location.href = "./auth.html#sign-in";
+      return true;
+    }
     dialogTitle.textContent = config.title;
-    dialogCopy.textContent = config.copy;
+    dialogCopy.textContent = action === "launch-vm"
+      ? "Choose a region, compute flavor, and operating system image."
+      : config.copy;
     actionNameLabel.textContent = config.label;
     actionName.type = config.inputType;
     actionName.placeholder = config.placeholder;
@@ -348,7 +1195,14 @@
     dialogIconUse.setAttribute("href", `#icon-${config.icon}`);
     actionRegion.hidden = !config.showRegion;
     actionRegionLabel.hidden = !config.showRegion;
+    actionRegion.required = config.showRegion;
     actionName.value = "";
+    actionRegion.value = "";
+    ["#vm-cores", "#vm-ram", "#vm-disk"].forEach((selector) => { document.querySelector(selector).value = "—"; });
+    vmOptions.hidden = !["launch-vm", "edit-vm"].includes(action);
+    document.querySelector("#vm-project").required = action === "launch-vm";
+    document.querySelector("#vm-project-field").hidden = action !== "launch-vm";
+    if (action !== "edit-vm") delete actionForm.dataset.vmId;
     actionForm.dataset.action = action;
     closePopovers();
     actionDialog.showModal();
@@ -357,13 +1211,11 @@
   }
 
   function updateAlertCount() {
-    const openCount = document.querySelectorAll(".alert-item[data-alert-status='open']").length;
-    document.querySelector("#open-alert-count").textContent = String(openCount);
-    document.querySelector(".side-count").textContent = String(openCount);
     const topCount = document.querySelector(".nav-count");
-    topCount.textContent = String(openCount);
-    topCount.hidden = openCount === 0;
-    notificationToggle.setAttribute("aria-label", openCount ? `Notifications, ${openCount} unread` : "Notifications, all caught up");
+    document.querySelector("#open-alert-count").textContent = "—";
+    document.querySelector(".side-count").textContent = "—";
+    topCount.hidden = true;
+    notificationToggle.setAttribute("aria-label", "Notifications");
   }
 
   function applyAlertFilter() {
@@ -379,7 +1231,7 @@
       alert.hidden = !visible;
       if (visible) visibleCount += 1;
     });
-    document.querySelector(".empty-alerts").hidden = visibleCount > 0;
+    document.querySelector("#alert-empty").hidden = visibleCount > 0;
   }
 
   function applySearch() {
@@ -402,20 +1254,43 @@
   }
 
   function resolveAlert(alert) {
-    if (!alert || alert.dataset.alertStatus === "resolved") return;
-    alert.dataset.alertStatus = "resolved";
-    alert.classList.add("is-resolved");
-    const button = alert.querySelector(".resolve-alert");
-    button.textContent = "Resolved";
-    button.disabled = true;
-    button.setAttribute("aria-label", `${alert.querySelector("h3").textContent} resolved`);
-    updateAlertCount();
-    applyAlertFilter();
+    if (!alert) return;
+    showToast("Alert resolution is waiting for its API and stored procedure.", true);
   }
 
   document.addEventListener("click", (event) => {
     if (!event.target.closest(".search-anchor") && searchBox.classList.contains("is-open")) {
       closeSearch(true);
+    }
+
+    const iamActionButton = event.target.closest("[data-iam-action]");
+    if (iamActionButton) {
+      updateUserRole(iamActionButton);
+      return;
+    }
+
+    const editUserButton = event.target.closest("[data-edit-user-id]");
+    if (editUserButton) {
+      openUserEditor(editUserButton.dataset.editUserId);
+      return;
+    }
+
+    const billingDefaultButton = event.target.closest("[data-billing-default-method]");
+    if (billingDefaultButton) {
+      setDefaultBillingMethod(billingDefaultButton);
+      return;
+    }
+
+    const editVmButton = event.target.closest("[data-edit-vm-id]");
+    if (editVmButton) {
+      openVmEditor(editVmButton.dataset.editVmId);
+      return;
+    }
+
+    const deleteVmButton = event.target.closest("[data-delete-vm-id]");
+    if (deleteVmButton) {
+      deleteVirtualMachine(deleteVmButton.dataset.deleteVmId, deleteVmButton);
+      return;
     }
 
     const routeTarget = event.target.closest("[data-route]");
@@ -429,18 +1304,26 @@
     if (actionTarget) {
       const action = actionTarget.dataset.action;
       if (openAction(action)) return;
+      if (action === "billing-refresh") {
+        loadBillingData();
+        return;
+      }
       if (action === "toggle-regions") {
         const expanded = actionTarget.getAttribute("aria-expanded") === "true";
         actionTarget.setAttribute("aria-expanded", String(!expanded));
         document.querySelector(".region-links").hidden = expanded;
       } else if (action === "save-settings") {
         const name = document.querySelector("#workspace-name").value.trim();
-        showToast(name ? `Workspace settings saved for ${name}.` : "Enter a workspace name before saving.", !name);
+        showToast("Workspace settings are waiting for a backend API.", true);
       } else if (action === "contact-support") {
-        showToast("Support request started in this preview.");
+        showToast("Support requests are not connected yet.", true);
       } else if (action === "docs") {
-        showToast("Documentation link is ready to connect.");
-      } else if (action === "open-auth" || action === "sign-out") {
+        showToast("Documentation is not connected yet.", true);
+      } else if (action === "sign-out") {
+        localStorage.removeItem(ACCOUNT_STORAGE_KEY);
+        sessionStorage.removeItem(ACCOUNT_STORAGE_KEY);
+        window.location.href = "./auth.html#sign-in";
+      } else if (action === "open-auth") {
         window.location.href = "./auth.html#sign-in";
       }
       closePopovers();
@@ -492,7 +1375,7 @@
     if (event.target.closest(".mark-read")) {
       document.querySelector(".notification-dot").hidden = true;
       document.querySelector(".popover-heading strong").textContent = "All caught up";
-      showToast("Notifications marked as read.");
+      showToast("Notifications are not connected yet.", true);
       closePopovers();
       return;
     }
@@ -504,16 +1387,13 @@
 
     if (event.target.closest(".mark-resolved")) {
       document.querySelectorAll(".alert-item[data-alert-status='open']").forEach(resolveAlert);
-      showToast("All open alerts have been resolved.");
+      showToast("Alert resolution is waiting for its API and stored procedure.", true);
       return;
     }
 
     const toggle = event.target.closest(".toggle-switch");
     if (toggle) {
-      const enabled = toggle.getAttribute("aria-checked") !== "true";
-      toggle.setAttribute("aria-checked", String(enabled));
-      toggle.classList.toggle("is-on", enabled);
-      showToast(`${toggle.getAttribute("aria-label").replace("Toggle ", "")} ${enabled ? "enabled" : "disabled"}.`);
+      showToast("Security preferences are waiting for a backend API.", true);
       return;
     }
 
@@ -532,16 +1412,8 @@
   });
 
   document.querySelectorAll(".range-select").forEach((select) => {
-    select.addEventListener("change", (event) => {
-      const values = rangeData[event.target.value] || rangeData["24h"];
-      document.querySelectorAll(".range-select").forEach((range) => { range.value = event.target.value; });
-      Object.entries(values).forEach(([metric, value]) => {
-        document.querySelectorAll(`[data-usage="${metric}"]`).forEach((row) => {
-          row.querySelector(".utilization-label strong").textContent = `${value}%`;
-          setProgress(row.querySelector(".progress-fill"), value);
-        });
-      });
-      showToast(`Showing ${event.target.options[event.target.selectedIndex].text.toLowerCase()} of usage.`);
+    select.addEventListener("change", () => {
+      showToast("Historical metrics are not available yet.", true);
     });
   });
 
@@ -552,11 +1424,149 @@
     applySearch();
   });
 
+  function setBillingItemType() {
+    const isVolume = document.querySelector("#billing-item-type").value === "volume";
+    document.querySelector("#billing-vm-fields").hidden = isVolume;
+    document.querySelector("#billing-volume-fields").hidden = !isVolume;
+    document.querySelector("#billing-flavor").required = !isVolume;
+    document.querySelector("#billing-volume-type").required = isVolume;
+  }
+
+  async function submitBillingForm(form, request, successMessage) {
+    if (!form.reportValidity()) return;
+    const submitButton = form.querySelector("button[type='submit']");
+    if (submitButton) submitButton.disabled = true;
+    try {
+      await request();
+      showToast(successMessage);
+      await loadBillingData();
+    } catch (error) {
+      showToast(error.message || "Billing request failed. Check the Billing stored procedure.", true);
+    } finally {
+      if (submitButton) submitButton.disabled = false;
+    }
+  }
+
+  document.querySelector("#billing-item-type").addEventListener("change", setBillingItemType);
+  setBillingItemType();
+
+  const billingToday = new Date();
+  const billingDateValue = `${billingToday.getFullYear()}-${String(billingToday.getMonth() + 1).padStart(2, "0")}-${String(billingToday.getDate()).padStart(2, "0")}`;
+  document.querySelector("#billing-period").value = `${billingDateValue.slice(0, 7)}-01`;
+  document.querySelector("#billing-coupon-expires").min = billingDateValue;
+
+  const billingPriceForm = document.querySelector("#billing-price-form");
+  billingPriceForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const account = getSignedInAccount();
+    const itemType = document.querySelector("#billing-item-type").value;
+    submitBillingForm(billingPriceForm, () => sendApiData("/billing/pricing", "POST", {
+      admin_id: Number(account.user_id),
+      item_type: itemType,
+      flavor_id: itemType === "vm" ? Number(document.querySelector("#billing-flavor").value) : null,
+      volume_type: itemType === "volume" ? document.querySelector("#billing-volume-type").value : null,
+      region_id: Number(document.querySelector("#billing-region").value),
+      purchase_type: itemType === "vm" ? document.querySelector("#billing-purchase-type").value : null,
+      price: Number(document.querySelector("#billing-price").value)
+    }), "Price updated.");
+  });
+
+  const billingCouponForm = document.querySelector("#billing-coupon-form");
+  billingCouponForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const account = getSignedInAccount();
+    submitBillingForm(billingCouponForm, () => sendApiData("/billing/coupons", "POST", {
+      admin_id: Number(account.user_id),
+      code: document.querySelector("#billing-coupon-code").value.trim(),
+      percent: Number(document.querySelector("#billing-coupon-percent").value),
+      expires_date: document.querySelector("#billing-coupon-expires").value,
+      max_uses: Number(document.querySelector("#billing-coupon-uses").value)
+    }), "Coupon created.");
+  });
+
+  const billingInvoiceForm = document.querySelector("#billing-invoice-form");
+  billingInvoiceForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    submitBillingForm(billingInvoiceForm, () => sendApiData("/billing/invoices", "POST", {
+      project_id: Number(document.querySelector("#billing-project").value),
+      period_start: document.querySelector("#billing-period").value
+    }), "Invoice generated.");
+  });
+
+  document.querySelector("#billing-monthly-button").addEventListener("click", async () => {
+    const period = document.querySelector("#billing-period");
+    if (!period.reportValidity()) return;
+    try {
+      await sendApiData("/billing/invoices/monthly", "POST", { period_start: period.value });
+      showToast("Monthly invoices generated.");
+      await loadBillingData();
+    } catch (error) {
+      showToast(error.message || "Monthly invoices could not be generated.", true);
+    }
+  });
+
+  const billingApplyCouponForm = document.querySelector("#billing-apply-coupon-form");
+  billingApplyCouponForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const account = getSignedInAccount();
+    const projectId = document.querySelector("#billing-coupon-project").value;
+    submitBillingForm(billingApplyCouponForm, () => sendApiData(`/billing/projects/${projectId}/coupons`, "POST", {
+      user_id: Number(account.user_id),
+      code: document.querySelector("#billing-apply-code").value.trim()
+    }), "Coupon applied to your project.");
+  });
+
+  const billingPaymentMethodForm = document.querySelector("#billing-payment-method-form");
+  billingPaymentMethodForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const account = getSignedInAccount();
+    submitBillingForm(billingPaymentMethodForm, () => sendApiData("/billing/payment-methods", "POST", {
+      user_id: Number(account.user_id),
+      method_type: document.querySelector("#billing-method-type").value,
+      last_four: document.querySelector("#billing-last-four").value,
+      make_default: document.querySelector("#billing-make-default").checked
+    }), "Payment method saved.");
+  });
+
+  const billingPayInvoiceForm = document.querySelector("#billing-pay-invoice-form");
+  billingPayInvoiceForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const account = getSignedInAccount();
+    const invoiceId = document.querySelector("#billing-pay-invoice").value;
+    submitBillingForm(billingPayInvoiceForm, () => sendApiData(`/billing/invoices/${invoiceId}/pay`, "POST", {
+      user_id: Number(account.user_id),
+      method_id: Number(document.querySelector("#billing-pay-method").value)
+    }), "Invoice payment completed.");
+  });
+
   document.querySelector(".region-parent").addEventListener("click", (event) => {
     const button = event.currentTarget;
     const expanded = button.getAttribute("aria-expanded") === "true";
     button.setAttribute("aria-expanded", String(!expanded));
     document.querySelector(".region-links").hidden = expanded;
+  });
+
+  document.querySelector("#profile-settings-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const account = getSignedInAccount();
+    const firstName = document.querySelector("#profile-first-name").value.trim();
+    const middleName = document.querySelector("#profile-middle-name").value.trim();
+    const lastName = document.querySelector("#profile-last-name").value.trim();
+    if (!firstName && !middleName && !lastName) {
+      showToast("Enter at least one name field before saving.", true);
+      return;
+    }
+    try {
+      await sendApiData(`/iam/user/${account.user_id}`, "PUT", {
+        first_name: firstName || null,
+        middle_name: middleName || null,
+        last_name: lastName || null
+      });
+      showToast("Your profile name was updated.");
+      await loadUserProfile();
+    } catch (error) {
+      showToast(error.message || "Could not update your profile name.", true);
+    }
   });
 
   actionForm.addEventListener("submit", (event) => {
@@ -572,9 +1582,57 @@
       actionName.focus();
       return;
     }
-    showToast(`${config.success} (${value})`);
-    actionDialog.close();
-    actionForm.reset();
+    if (["launch-vm", "edit-vm"].includes(actionForm.dataset.action)) {
+      const vmFlavor = document.querySelector("#vm-flavor");
+      const vmImage = document.querySelector("#vm-image");
+      const vmProject = document.querySelector("#vm-project");
+      if (vmFlavor.disabled || vmImage.disabled || (actionForm.dataset.action === "launch-vm" && vmProject.disabled)) {
+        showToast("VM request was not sent: no active project, compute size, or OS image is available.", true);
+        return;
+      }
+      const account = getSignedInAccount();
+      const data = {
+        user_id: Number(account.user_id),
+        name: value,
+        flavor_id: Number(vmFlavor.value),
+        image_id: Number(vmImage.value),
+        region_id: Number(actionRegion.value)
+      };
+      const isEditing = actionForm.dataset.action === "edit-vm";
+      if (!isEditing) data.project_id = Number(vmProject.value);
+      const request = isEditing
+        ? sendApiData(`/resources/vms/${encodeURIComponent(actionForm.dataset.vmId)}`, "PUT", data)
+        : sendApiData("/resources/vms", "POST", data);
+      request.then(async () => {
+        actionDialog.close();
+        showToast(isEditing ? "VM updated and capacity adjusted." : "VM allocated successfully.");
+        await loadVmResources();
+        if (isAdmin) await loadLiveInfrastructure();
+      }).catch((error) => {
+        showToast(error.message || "VM request failed. Check the Resource stored procedures.", true);
+      });
+      return;
+    }
+    showToast(`${config.title} is not available until its backend API and stored procedure are connected.`, true);
+  });
+
+  userEditForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!userEditForm.reportValidity()) return;
+    const userId = document.querySelector("#edit-user-id").value;
+    const middleName = document.querySelector("#edit-middle-name").value.trim();
+    try {
+      await sendApiData(`/iam/user/${userId}`, "PUT", {
+        first_name: document.querySelector("#edit-first-name").value.trim(),
+        middle_name: middleName || null,
+        last_name: document.querySelector("#edit-last-name").value.trim()
+      });
+      userEditDialog.close();
+      showToast("User profile updated.");
+      await loadIAMUsersAndRoles();
+    } catch (error) {
+      showToast(error.message || "Could not update user profile.", true);
+    }
   });
 
   actionDialog.addEventListener("click", (event) => {
@@ -594,9 +1652,17 @@
     }
   });
 
+  document.querySelector("#vm-flavor").addEventListener("change", updateVmCapacityFields);
+
   const startRoute = window.location.hash.slice(1);
+  applyAccountProfile();
   navigate(Object.hasOwn(routeInfo, startRoute) ? startRoute : "overview");
   updateAlertCount();
   syncProgressBars();
   initializeMotion();
+  if (isAdmin) {
+    loadLiveInfrastructure();
+    loadIAMUsersAndRoles();
+  }
+  loadVmResources();
 })();

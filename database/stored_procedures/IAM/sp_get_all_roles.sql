@@ -1,11 +1,12 @@
-delimiter / /
-create procedure sp_get_all_roles () begin
-select
-    u.name,
-    r.role_name
-from
-    iam_users_roles ur
-    join iam_users u on u.pk_user_id = ur.fk_userid
-    join iam_roles r on r.roleid = ur.fk_roleid;
+DROP PROCEDURE IF EXISTS sp_get_all_roles;
 
-end / / delimiter
+DELIMITER //
+
+CREATE PROCEDURE sp_get_all_roles()
+BEGIN
+    SELECT pk_roleid, role_name
+    FROM iam_roles
+    ORDER BY role_name;
+END //
+
+DELIMITER ;

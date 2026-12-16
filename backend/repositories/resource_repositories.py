@@ -1,0 +1,118 @@
+from backend.database.connection import get_connection
+
+
+def get_resource_options(user_id):
+    connection = get_connection()
+    cursor = None
+    try:
+        cursor = connection.cursor(dictionary=True)
+        cursor.execute(
+            """select exists(
+                   select 1 from iam_user_roles ur
+                   join iam_roles r on r.pk_roleid = ur.fk_roleid
+                   where ur.fk_userid = %s
+                     and lower(r.role_name) in ('admin', 'administrator')
+               ) as is_admin""",
+            (user_id,)
+        )
+        is_admin = bool(cursor.fetchone()["is_admin"])
+
+        if is_admin:
+            cursor.execute("select id, name from projects where status = 'active' order by name")
+        else:
+            cursor.execute(
+                "select id, name from projects where user_id = %s and status = 'active' order by name",
+                (user_id,)
+            )
+        projects = cursor.fetchall()
+
+        cursor.execute(
+            "select id, name, cpu, ram_gb, disk_gb from flavors where is_active = true order by cpu, name"
+        )
+        flavors = cursor.fetchall()
+
+        cursor.execute(
+            """select id, name, os_family, os_version, min_disk_gb
+               from images where is_active = true order by os_family, name"""
+        )
+        images = cursor.fetchall()
+
+        return {"projects": projects, "flavors": flavors, "images": images}
+    finally:
+        if cursor:
+            cursor.close()
+        connection.close()
+
+
+def get_all_vms(user_id):
+    connection = get_connection()
+    cursor = None
+    try:
+        cursor = connection.cursor(dictionary=True)
+        cursor.callproc("sp_get_all_vms", (user_id,))
+        for result in cursor.stored_results():
+            rows = result.fetchall()
+            result.close()
+            return rows
+        return []
+    finally:
+        if cursor:
+            cursor.close()
+        connection.close()
+
+
+def allocate_vm(data):
+    connection = get_connection()
+    cursor = None
+    try:
+        cursor = connection.cursor()
+        cursor.callproc("allocate_vm", (
+            data.user_id, data.project_id, data.name, data.flavor_id,
+            data.image_id, data.region_id
+        ))
+        connection.commit()
+        return True
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        if cursor:
+            cursor.close()
+        connection.close()
+
+
+def update_vm(vm_id, data):
+    connection = get_connection()
+    cursor = None
+    try:
+        cursor = connection.cursor()
+        cursor.callproc("update_vm", (
+            data.user_id, vm_id, data.name, data.flavor_id,
+            data.image_id, data.region_id
+        ))
+        connection.commit()
+        return True
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        if cursor:
+            cursor.close()
+        connection.close()
+
+
+def delete_vm(user_id, vm_id):
+    connection = get_connection()
+    cursor = None
+    try:
+        cursor = connection.cursor()
+        cursor.callproc("delete_vm", (user_id, vm_id))
+        connection.commit()
+        return True
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        if cursor:
+            cursor.close()
+        connection.close()

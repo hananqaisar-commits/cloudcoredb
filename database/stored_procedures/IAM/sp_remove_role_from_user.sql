@@ -1,8 +1,10 @@
-delimiter / /
-create procedure sp_remove_role_from_user (in p_user_id int, in p_role_id int) begin
-delete from iam_users_roles
-where
-    fk_user_id = p_user_id
-    and fk_role_id = p_role_id;
+DROP PROCEDURE IF EXISTS sp_remove_role_from_user;
 
-end / / delimiter;
+DELIMITER / /
+CREATE PROCEDURE sp_remove_role_from_user (IN p_user_id INT, IN p_role_id INT) BEGIN
+DELETE FROM iam_user_roles
+WHERE
+    fk_userid = p_user_id
+    AND fk_roleid = p_role_id;
+
+END / / DELIMITER;

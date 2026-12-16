@@ -1,5 +1,7 @@
 from backend.api.v1.route import router
 from backend.api.v1.infra_route import infra_router
+from backend.api.v1.billing_route import billing_router
+from backend.api.v1.resource_route import resource_router
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -21,3 +23,5 @@ app.add_middleware(
 )
 app.include_router(router)
 app.include_router(infra_router)
+app.include_router(billing_router)
+app.include_router(resource_router)
