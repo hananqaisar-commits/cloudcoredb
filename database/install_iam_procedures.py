@@ -10,10 +10,19 @@ DATABASE_DIR = Path(__file__).resolve().parent
 IAM_PROCEDURES = DATABASE_DIR / "stored_procedures" / "IAM"
 PROCEDURES = (
     "sp_create_user.sql",
+    "sp_get_user_by_email.sql",
+    "sp_user_by_id.sql",
+    "sp_get_user_roles.sql",
     "sp_get_all_roles.sql",
     "sp_get_all_users.sql",
     "sp_assign_role_to_user.sql",
     "sp_remove_role_from_user.sql",
+    "sp_update_user.sql",
+    "sp_chng_password_by_id.sql",
+    "sp_chng_password_by_email.sql",
+    "sp_create_session.sql",
+    "sp_get_session_user.sql",
+    "sp_delete_session.sql",
 )
 
 

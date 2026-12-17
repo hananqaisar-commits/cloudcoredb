@@ -1,4 +1,4 @@
-DELIMITER / /
+DELIMITER //
 CREATE PROCEDURE set_server_status (
     IN p_server_id BIGINT UNSIGNED,
     IN p_new_status VARCHAR(15)
@@ -39,4 +39,5 @@ SET
 WHERE
     id = p_server_id;
 
-END / / DELIMITER;
+END //
+DELIMITER ;

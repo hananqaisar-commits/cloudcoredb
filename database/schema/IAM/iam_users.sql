@@ -12,5 +12,3 @@ create table iam_users (
     constraint unique_email unique (email),
     constraint check_email check (email like '%@%')
 );
-
-desc iam_users

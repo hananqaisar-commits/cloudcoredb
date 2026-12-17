@@ -1,21 +1,21 @@
 from backend.database.connection import get_connection
 
 
-def get_billing_dashboard(user_id):
+def get_billing_dashboard(user_id, is_admin=False):
     connection = get_connection()
     cursor = None
     try:
         cursor = connection.cursor(dictionary=True)
 
-        cursor.execute(
-            """SELECT i.id, i.project_id, p.user_id, p.name AS project_name,
+        invoice_sql = """SELECT i.id, i.project_id, p.user_id, p.name AS project_name,
                       i.period_start_date, i.period_end_date, i.total_amount,
                       i.status, i.issued_at, i.due_date
                FROM invoices i
                JOIN projects p ON p.id = i.project_id
+               WHERE (%s = TRUE OR p.user_id = %s)
                ORDER BY i.issued_at DESC
                LIMIT 100"""
-        )
+        cursor.execute(invoice_sql, (is_admin, user_id))
         invoices = cursor.fetchall()
 
         cursor.execute(
@@ -35,12 +35,14 @@ def get_billing_dashboard(user_id):
             """SELECT id, code, discount_percent, expires_date, max_uses,
                       is_active, created_at
                FROM coupons
-               ORDER BY created_at DESC"""
+               WHERE %s = TRUE
+               ORDER BY created_at DESC""", (is_admin,)
         )
         coupons = cursor.fetchall()
 
         cursor.execute(
-            "SELECT id, user_id, name, status FROM projects ORDER BY name"
+            "SELECT id, user_id, name, status FROM projects WHERE (%s = TRUE OR user_id = %s) ORDER BY name",
+            (is_admin, user_id)
         )
         projects = cursor.fetchall()
 

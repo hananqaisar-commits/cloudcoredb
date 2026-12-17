@@ -940,6 +940,15 @@
                             <input class="text-input" id="profile-last-name" maxlength="26" />
                             <button class="primary-button" type="submit">Save profile</button>
                         </form>
+                        <form class="surface settings-card" id="password-settings-form">
+                            <h2>Change password</h2>
+                            <p>Confirm your current password to set a new one.</p>
+                            <label class="field-label" for="current-password">Current password</label>
+                            <input class="text-input" id="current-password" type="password" minlength="8" required />
+                            <label class="field-label" for="new-password">New password</label>
+                            <input class="text-input" id="new-password" type="password" minlength="8" required />
+                            <button class="primary-button" type="submit">Update password</button>
+                        </form>
                         <section class="surface settings-card" data-admin-only>
                             <h2>General</h2>
                             <p>Workspace name and region preferences.</p><label class="field-label"
@@ -1037,6 +1046,7 @@
                     <select class="control-select full-select" id="vm-project" name="project_id" required disabled>
                         <option value="">Projects are not loaded</option>
                     </select>
+                    <button class="secondary-button" type="button" id="create-project-button">Create project</button>
                 </div>
                 <p class="empty-alerts" id="vm-resource-empty" hidden>No active projects, flavors, or OS images are available for your account.</p>
             </div>

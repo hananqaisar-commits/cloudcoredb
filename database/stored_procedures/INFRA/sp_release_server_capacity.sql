@@ -1,4 +1,4 @@
-DELIMITER / /
+DELIMITER //
 CREATE PROCEDURE release_server_capacity (
     IN p_server_id int,
     IN p_cpu INT,
@@ -59,4 +59,5 @@ SET
 WHERE
     id = p_server_id;
 
-END / / DELIMITER;
+END //
+DELIMITER ;

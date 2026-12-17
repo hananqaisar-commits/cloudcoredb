@@ -66,9 +66,14 @@
     }
   }
 
+  function authHeaders() {
+    const token = getSignedInAccount()?.access_token;
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  }
+
   async function getApiData(path) {
     const response = await fetch(`${API_BASE_URL}${path}`, {
-      headers: { Accept: "application/json" },
+      headers: { Accept: "application/json", ...authHeaders() },
       cache: "no-store"
     });
     const result = await response.json().catch(() => null);
@@ -82,7 +87,7 @@
   async function sendApiData(path, method, data) {
     const response = await fetch(`${API_BASE_URL}${path}`, {
       method,
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      headers: { "Content-Type": "application/json", Accept: "application/json", ...authHeaders() },
       body: data ? JSON.stringify(data) : undefined
     });
     const result = await response.json().catch(() => null);
@@ -304,8 +309,8 @@
     try {
       const [regions, resourceOptions, vms] = await Promise.all([
         getApiData("/infra/regions"),
-        getApiData(`/resources/options?user_id=${encodeURIComponent(account.user_id)}`),
-        getApiData(`/resources/vms?user_id=${encodeURIComponent(account.user_id)}`)
+        getApiData("/resources/options"),
+        getApiData("/resources/vms")
       ]);
       const regionOptions = regions.map((region) => new Option(
         [region.name, region.country].filter(Boolean).join(", "),
@@ -353,6 +358,18 @@
       showToast(error.message || "Could not load VM resources. Check the Resource SPs.", true);
     }
   }
+
+  document.querySelector("#create-project-button").addEventListener("click", async () => {
+    const name = window.prompt("Name your project");
+    if (!name?.trim()) return;
+    try {
+      await sendApiData("/resources/projects", "POST", { name: name.trim() });
+      await loadVmResources();
+      showToast("Project created. You can now request a VM.");
+    } catch (error) {
+      showToast(error.message || "Could not create the project.", true);
+    }
+  });
 
   function renderVirtualMachines() {
     const tbody = document.querySelector("#vm-rows");
@@ -426,7 +443,7 @@
     if (!window.confirm("Delete this VM and release its reserved CPU, RAM, and disk capacity?")) return;
     button.disabled = true;
     try {
-      await sendApiData(`/resources/vms/${encodeURIComponent(vmId)}?user_id=${encodeURIComponent(account.user_id)}`, "DELETE");
+      await sendApiData(`/resources/vms/${encodeURIComponent(vmId)}`, "DELETE");
       showToast("VM deleted and server capacity released.");
       await loadVmResources();
       if (isAdmin) await loadLiveInfrastructure();
@@ -687,7 +704,7 @@
     const account = getSignedInAccount();
     if (!account?.user_id) return;
     try {
-      const data = await getApiData(`/billing/dashboard?user_id=${encodeURIComponent(account.user_id)}`);
+      const data = await getApiData("/billing/dashboard");
       renderBillingDashboard(data);
     } catch (error) {
       console.error("Could not load billing data:", error);
@@ -714,11 +731,8 @@
   }
 
   async function setDefaultBillingMethod(button) {
-    const account = getSignedInAccount();
     try {
-      await sendApiData(`/billing/payment-methods/${button.dataset.billingDefaultMethod}/default`, "PUT", {
-        user_id: Number(account.user_id)
-      });
+      await sendApiData(`/billing/payment-methods/${button.dataset.billingDefaultMethod}/default`, "PUT", {});
       showToast("Default payment method updated.");
       await loadBillingData();
     } catch (error) {
@@ -1258,7 +1272,7 @@
     showToast("Alert resolution is waiting for its API and stored procedure.", true);
   }
 
-  document.addEventListener("click", (event) => {
+  document.addEventListener("click", async (event) => {
     if (!event.target.closest(".search-anchor") && searchBox.classList.contains("is-open")) {
       closeSearch(true);
     }
@@ -1320,6 +1334,7 @@
       } else if (action === "docs") {
         showToast("Documentation is not connected yet.", true);
       } else if (action === "sign-out") {
+        await fetch(`${API_BASE_URL}/iam/session`, { method: "DELETE", headers: authHeaders() }).catch(() => {});
         localStorage.removeItem(ACCOUNT_STORAGE_KEY);
         sessionStorage.removeItem(ACCOUNT_STORAGE_KEY);
         window.location.href = "./auth.html#sign-in";
@@ -1461,7 +1476,6 @@
     const account = getSignedInAccount();
     const itemType = document.querySelector("#billing-item-type").value;
     submitBillingForm(billingPriceForm, () => sendApiData("/billing/pricing", "POST", {
-      admin_id: Number(account.user_id),
       item_type: itemType,
       flavor_id: itemType === "vm" ? Number(document.querySelector("#billing-flavor").value) : null,
       volume_type: itemType === "volume" ? document.querySelector("#billing-volume-type").value : null,
@@ -1476,7 +1490,6 @@
     event.preventDefault();
     const account = getSignedInAccount();
     submitBillingForm(billingCouponForm, () => sendApiData("/billing/coupons", "POST", {
-      admin_id: Number(account.user_id),
       code: document.querySelector("#billing-coupon-code").value.trim(),
       percent: Number(document.querySelector("#billing-coupon-percent").value),
       expires_date: document.querySelector("#billing-coupon-expires").value,
@@ -1511,7 +1524,6 @@
     const account = getSignedInAccount();
     const projectId = document.querySelector("#billing-coupon-project").value;
     submitBillingForm(billingApplyCouponForm, () => sendApiData(`/billing/projects/${projectId}/coupons`, "POST", {
-      user_id: Number(account.user_id),
       code: document.querySelector("#billing-apply-code").value.trim()
     }), "Coupon applied to your project.");
   });
@@ -1521,7 +1533,6 @@
     event.preventDefault();
     const account = getSignedInAccount();
     submitBillingForm(billingPaymentMethodForm, () => sendApiData("/billing/payment-methods", "POST", {
-      user_id: Number(account.user_id),
       method_type: document.querySelector("#billing-method-type").value,
       last_four: document.querySelector("#billing-last-four").value,
       make_default: document.querySelector("#billing-make-default").checked
@@ -1531,10 +1542,8 @@
   const billingPayInvoiceForm = document.querySelector("#billing-pay-invoice-form");
   billingPayInvoiceForm.addEventListener("submit", (event) => {
     event.preventDefault();
-    const account = getSignedInAccount();
     const invoiceId = document.querySelector("#billing-pay-invoice").value;
     submitBillingForm(billingPayInvoiceForm, () => sendApiData(`/billing/invoices/${invoiceId}/pay`, "POST", {
-      user_id: Number(account.user_id),
       method_id: Number(document.querySelector("#billing-pay-method").value)
     }), "Invoice payment completed.");
   });
@@ -1569,6 +1578,25 @@
     }
   });
 
+  document.querySelector("#password-settings-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const account = getSignedInAccount();
+    const currentPassword = document.querySelector("#current-password");
+    const newPassword = document.querySelector("#new-password");
+    if (!currentPassword.value || !newPassword.value) return;
+    try {
+      await sendApiData(`/iam/user/${encodeURIComponent(account.user_id)}/password`, "PUT", {
+        current_password: currentPassword.value,
+        new_password: newPassword.value
+      });
+      currentPassword.value = "";
+      newPassword.value = "";
+      showToast("Password updated successfully.");
+    } catch (error) {
+      showToast(error.message || "Could not update your password.", true);
+    }
+  });
+
   actionForm.addEventListener("submit", (event) => {
     event.preventDefault();
     if (!actionForm.reportValidity()) return;
@@ -1592,7 +1620,6 @@
       }
       const account = getSignedInAccount();
       const data = {
-        user_id: Number(account.user_id),
         name: value,
         flavor_id: Number(vmFlavor.value),
         image_id: Number(vmImage.value),

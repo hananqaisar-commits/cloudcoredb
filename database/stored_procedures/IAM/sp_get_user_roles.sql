@@ -1,4 +1,4 @@
-DELIMITER / /
+DELIMITER //
 create procedure sp_get_user_role (in p_user_id int) begin
 select
     u.pk_user_id,
@@ -12,4 +12,5 @@ from
 where
     u.pk_user_id = p_user_id;
 
-end / / DELIMITER;
+END //
+DELIMITER ;

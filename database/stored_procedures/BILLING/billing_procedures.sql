@@ -1,5 +1,3 @@
-USE dataBaseProject;
-
 DROP PROCEDURE IF EXISTS set_price;
 DROP PROCEDURE IF EXISTS record_usage_for_hour;
 DROP PROCEDURE IF EXISTS generate_invoice;
@@ -36,7 +34,7 @@ BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM iam_user_roles ur
         JOIN iam_roles r ON r.pk_roleid = ur.fk_roleid
-        WHERE ur.fk_userid = p_admin_id AND r.role_name = 'admin'
+        WHERE ur.fk_userid = p_admin_id AND LOWER(r.role_name) IN ('admin', 'administrator')
     ) THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'PERMISSION_DENIED';
     END IF;
@@ -308,7 +306,8 @@ BEGIN
 
     IF NOT EXISTS (SELECT 1 FROM iam_user_roles ur
                    JOIN iam_roles r ON r.pk_roleid = ur.fk_roleid
-                   WHERE ur.fk_userid = p_admin_id AND r.role_name = 'admin') THEN
+                   WHERE ur.fk_userid = p_admin_id
+                     AND LOWER(r.role_name) IN ('admin', 'administrator')) THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'PERMISSION_DENIED';
     END IF;
 

@@ -1,8 +1,10 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+from backend.core.security import get_current_user
 
-from backend.api.v1.resource_schema import allocateVm, updateVm
+from backend.api.v1.resource_schema import allocateVm, createProject, updateVm
 from backend.services.resource_services import (
     allocate_virtual_machine,
+    create_user_project,
     delete_virtual_machine,
     list_vms,
     update_virtual_machine,
@@ -17,28 +19,34 @@ resource_router = APIRouter(
 
 
 @resource_router.get("/options")
-def resource_choices(user_id: int):
-    return vm_options(user_id)
+def resource_choices(current_user=Depends(get_current_user)):
+    return vm_options(current_user["user_id"])
+
+
+@resource_router.post("/projects", status_code=201)
+def create_project(data: createProject, current_user=Depends(get_current_user)):
+    project_id = create_user_project(current_user["user_id"], data.name)
+    return {"project_id": project_id, "message": "Project created"}
 
 
 @resource_router.get("/vms")
-def virtual_machines(user_id: int):
-    return list_vms(user_id)
+def virtual_machines(current_user=Depends(get_current_user)):
+    return list_vms(current_user["user_id"])
 
 
 @resource_router.post("/vms", status_code=201)
-def create_virtual_machine(data: allocateVm):
-    allocate_virtual_machine(data)
+def create_virtual_machine(data: allocateVm, current_user=Depends(get_current_user)):
+    allocate_virtual_machine(data.model_copy(update={"user_id": current_user["user_id"]}))
     return {"message": "Virtual machine allocated"}
 
 
 @resource_router.put("/vms/{vm_id}")
-def change_virtual_machine(vm_id: int, data: updateVm):
-    update_virtual_machine(vm_id, data)
+def change_virtual_machine(vm_id: int, data: updateVm, current_user=Depends(get_current_user)):
+    update_virtual_machine(vm_id, data.model_copy(update={"user_id": current_user["user_id"]}))
     return {"message": "Virtual machine updated"}
 
 
 @resource_router.delete("/vms/{vm_id}")
-def remove_virtual_machine(vm_id: int, user_id: int):
-    delete_virtual_machine(user_id, vm_id)
+def remove_virtual_machine(vm_id: int, current_user=Depends(get_current_user)):
+    delete_virtual_machine(current_user["user_id"], vm_id)
     return {"message": "Virtual machine deleted and capacity released"}

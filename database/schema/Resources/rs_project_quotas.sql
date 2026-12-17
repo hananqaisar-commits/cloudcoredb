@@ -8,6 +8,7 @@ create table project_quotas (
     updated_at timestamp default current_timestamp() on update current_timestamp,
     constraint pk_project_quota_id primary key (id),
     constraint fk_project_quota_id foreign key (project_id) references projects (id),
+    constraint uq_project_quotas_project_id unique (project_id),
     constraint ck_max_vms check (max_vms > 0),
     constraint ck_max_cpu check (max_cpu > 0),
     constraint ck_max_ram_gb check (max_ram_gb > 0),

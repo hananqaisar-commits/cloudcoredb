@@ -1,16 +1,16 @@
 from pydantic import BaseModel, EmailStr, Field
 
 class createUser(BaseModel):
-    first_name:str = Field(min_length=1,max_length=32)
-    middle_name:str | None = Field(default=None,max_length=32)
-    last_name:str = Field(min_length=1,max_length=32)
-    user_name:str = Field(min_length=1,max_length=32)
+    first_name:str = Field(min_length=1,max_length=26)
+    middle_name:str | None = Field(default=None,max_length=26)
+    last_name:str = Field(min_length=1,max_length=26)
+    user_name:str = Field(min_length=1,max_length=40)
     password:str = Field(min_length=8)
     age:int= Field(gt=0)
-    email:EmailStr
+    email:EmailStr = Field(max_length=34)
 
 class loginUser(BaseModel):
-    email:EmailStr
+    email:EmailStr = Field(max_length=34)
     password:str = Field(min_length=8)
 
 class updateUser(BaseModel):

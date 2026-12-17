@@ -30,6 +30,6 @@ CREATE TABLE servers (
         AND used_disk_gb <= total_disk_gb
     ),
     CONSTRAINT ck_servers_status CHECK (status IN ('active', 'maintenance', 'offline')),
-    INDEX ix_servers_rack_id (rack_id),
+    INDEX ix_servers_rack_id (fk_rack_id),
     INDEX ix_servers_status (status)
 );

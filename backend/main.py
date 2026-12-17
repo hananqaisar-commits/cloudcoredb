@@ -4,11 +4,46 @@ from backend.api.v1.billing_route import billing_router
 from backend.api.v1.resource_route import resource_router
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from mysql.connector import Error as MySQLError
 
 app = FastAPI(
     title="CloudCoreDB API",
     version="1.0.0"
 )
+
+DATABASE_ERROR_MESSAGES = {
+    "PERMISSION_DENIED": (403, "You do not have permission to perform this action."),
+    "PROJECT NOT FOUND": (404, "Project was not found."),
+    "VM NOT FOUND": (404, "Virtual machine was not found."),
+    "NOT_FOUND": (404, "The requested record was not found."),
+    "FLAVOR NOT FOUND": (404, "The selected compute size is unavailable."),
+    "IMAGE NOT FOUND": (404, "The selected operating system image is unavailable."),
+    "PROJECT QUOTA EXCEEDED": (409, "The project has reached its resource quota."),
+    "QUOTA_EXCEEDED": (409, "The project has reached its resource quota."),
+    "NO_CAPACITY": (409, "There is not enough available server capacity."),
+    "NO SERVER CAPACITY IN THIS REGION": (409, "There is not enough capacity in the selected region."),
+    "INVOICE_EXISTS": (409, "An invoice already exists for this billing period."),
+    "NO_USAGE": (409, "There is no unbilled usage for this period."),
+    "PRICE_NOT_FOUND": (409, "Pricing or tax data is missing for this resource."),
+    "PROJECT_NAME_REQUIRED": (400, "Enter a project name."),
+}
+
+
+@app.exception_handler(MySQLError)
+async def database_error_handler(request, exc: MySQLError):
+    message = str(getattr(exc, "msg", "")).strip()
+    normalized = message.upper()
+    if getattr(exc, "errno", None) == 1062:
+        status_code, detail = 409, "A record with those details already exists."
+    elif normalized in DATABASE_ERROR_MESSAGES:
+        status_code, detail = DATABASE_ERROR_MESSAGES[normalized]
+    elif getattr(exc, "sqlstate", None) == "45000":
+        status_code, detail = 400, "The database rejected the request. Check the submitted values and current resource state."
+    else:
+        status_code, detail = 503, "The database is temporarily unavailable."
+    return JSONResponse(status_code=status_code, content={"detail": detail})
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[

@@ -11,8 +11,8 @@ from backend.repositories.billing_repositories import (
 )
 
 
-def billing_dashboard(user_id):
-    return get_billing_dashboard(user_id)
+def billing_dashboard(user_id, is_admin=False):
+    return get_billing_dashboard(user_id, is_admin)
 
 
 def update_price(data):

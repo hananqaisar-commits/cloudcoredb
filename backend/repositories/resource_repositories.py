@@ -17,14 +17,11 @@ def get_resource_options(user_id):
         )
         is_admin = bool(cursor.fetchone()["is_admin"])
 
-        if is_admin:
-            cursor.execute("select id, name from projects where status = 'active' order by name")
-        else:
-            cursor.execute(
-                "select id, name from projects where user_id = %s and status = 'active' order by name",
-                (user_id,)
-            )
-        projects = cursor.fetchall()
+        cursor.callproc("sp_get_projects", (user_id,))
+        projects = []
+        for result in cursor.stored_results():
+            projects = result.fetchall()
+            result.close()
 
         cursor.execute(
             "select id, name, cpu, ram_gb, disk_gb from flavors where is_active = true order by cpu, name"
@@ -38,6 +35,28 @@ def get_resource_options(user_id):
         images = cursor.fetchall()
 
         return {"projects": projects, "flavors": flavors, "images": images}
+    finally:
+        if cursor:
+            cursor.close()
+        connection.close()
+
+
+def create_project(user_id, name):
+    connection = get_connection()
+    cursor = None
+    try:
+        cursor = connection.cursor()
+        cursor.callproc("sp_create_project", (user_id, name))
+        for result in cursor.stored_results():
+            row = result.fetchone()
+            result.close()
+            connection.commit()
+            return row[0]
+        connection.commit()
+        return None
+    except Exception:
+        connection.rollback()
+        raise
     finally:
         if cursor:
             cursor.close()

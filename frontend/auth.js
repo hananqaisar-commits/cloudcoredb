@@ -3,6 +3,14 @@
 (() => {
   const API_BASE_URL = "http://127.0.0.1:8000/api/v1";
   const ACCOUNT_STORAGE_KEY = "cloudcoredb.user";
+
+  function authHeaders() {
+    const raw = localStorage.getItem(ACCOUNT_STORAGE_KEY) || sessionStorage.getItem(ACCOUNT_STORAGE_KEY);
+    try {
+      const account = raw ? JSON.parse(raw) : null;
+      return account?.access_token ? { Authorization: `Bearer ${account.access_token}` } : {};
+    } catch { return {}; }
+  }
   const signInPanel = document.querySelector("#sign-in-panel");
   const createPanel = document.querySelector("#create-account-panel");
   const resetPanel = document.querySelector("#reset-password-panel");
@@ -212,7 +220,7 @@
     try {
       const response = await fetch(`${API_BASE_URL}/iam/login`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...authHeaders() },
         body: JSON.stringify({
           email: signInForm.elements.email.value.trim(),
           password: signInForm.elements.password.value
@@ -224,13 +232,7 @@
         return;
       }
 
-      const rolesResponse = await fetch(`${API_BASE_URL}/iam/user/${result.user_id}/roles`, { cache: "no-store" });
-      const roleRows = await rolesResponse.json().catch(() => null);
-      if (!rolesResponse.ok || !Array.isArray(roleRows)) {
-        showMessage(signInMessage, "Could not load this account's roles. Try again after the IAM procedures are available.", true);
-        return;
-      }
-      const roles = roleRows.map((role) => String(role.role_name || "").trim()).filter(Boolean);
+      const roles = Array.isArray(result.roles) ? result.roles : [];
       let loginMode = signInForm.elements.login_role.value;
       const normalizedRoles = roles.map((role) => role.toLowerCase());
       const hasAdminRole = normalizedRoles.some((role) => ["admin", "administrator"].includes(role));
@@ -249,7 +251,7 @@
       }
       if (hasAdminRole) loginMode = "admin";
       signInForm.elements.login_role.value = loginMode;
-      const account = { user_id: result.user_id, user_name: result.user_name, roles, login_mode: loginMode };
+      const account = { user_id: result.user_id, user_name: result.user_name, roles, login_mode: loginMode, access_token: result.access_token };
       localStorage.removeItem(ACCOUNT_STORAGE_KEY);
       sessionStorage.removeItem(ACCOUNT_STORAGE_KEY);
       const storage = signInForm.elements.remember.checked ? localStorage : sessionStorage;

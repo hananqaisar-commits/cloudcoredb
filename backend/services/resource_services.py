@@ -1,5 +1,6 @@
 from backend.repositories.resource_repositories import (
     allocate_vm as save_vm,
+    create_project as save_project,
     delete_vm as remove_vm,
     get_all_vms,
     get_resource_options,
@@ -9,6 +10,10 @@ from backend.repositories.resource_repositories import (
 
 def vm_options(user_id):
     return get_resource_options(user_id)
+
+
+def create_user_project(user_id, name):
+    return save_project(user_id, name)
 
 
 def list_vms(user_id):
