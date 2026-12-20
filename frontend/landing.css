@@ -61,6 +61,10 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .button:hover { transform: translateY(-2px); border-color: var(--ink); background: var(--accent-hover); color: var(--surface); box-shadow: 0 5px 0 var(--ink); }
 .button:hover span { transform: translate(2px, -2px); }
 .button-compact { min-height: 42px; padding: 0 18px; font-size: 13px; }
+.button-primary, .subscribe-button { background: var(--olive); color: var(--surface); }
+.button-primary:is(:hover, :focus-visible), .subscribe-button:is(:hover, :focus-visible) { background: var(--olive-dark); }
+.button-primary:focus-visible { outline-color: var(--olive-dark); }
+.subscribe-button:focus-visible { outline-color: var(--surface); outline-offset: 1px; }
 .button-outline { background: var(--surface); color: var(--ink); }
 .button-outline:hover { background: var(--olive-dark); color: var(--surface); }
 
@@ -69,7 +73,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .story-copy-intro { visibility: visible; opacity: 1; }
 .eyebrow { display: flex; align-items: center; gap: 10px; margin: 0 0 21px; color: var(--olive-dark); font-size: 12px; font-weight: 700; letter-spacing: .015em; }
 .eyebrow-dot { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: var(--olive); box-shadow: 0 0 0 4px color-mix(in srgb, var(--olive) 16%, transparent); }
-.story-copy h1, .story-copy h2 { margin: 0; color: var(--burgundy); font-size: min(5.14vw, 9.5vh, 94px); font-weight: 700; line-height: 1; letter-spacing: -.05em; }
+.story-copy h1, .story-copy h2 { margin: 0; color: var(--olive); font-size: min(5.14vw, 9.5vh, 94px); font-weight: 700; line-height: 1; letter-spacing: -.05em; }
 .story-copy h1 { font-size: min(6.4vw, 10.45vh, 110px); text-wrap: balance; }
 .story-copy-explode h2 { font-size: min(4.85vw, 9vh, 80px); }
 .story-summary { max-width: 390px; margin: 20px 0 0; color: var(--secondary); font-size: clamp(14px, 1.13vw, 18px); line-height: 1.6; }
@@ -168,8 +172,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .subscribe-input::placeholder { color: color-mix(in srgb, var(--cream) 70%, transparent); }
 .subscribe-input:focus-visible { outline: 2px solid var(--cream); outline-offset: -3px; border-radius: 8px; }
 .subscribe-input:-webkit-autofill { -webkit-box-shadow: 0 0 0 1000px var(--ink) inset; -webkit-text-fill-color: var(--cream); }
-.subscribe-button { position: relative; display: flex; width: 118px; height: 100%; flex: 0 0 auto; align-items: center; justify-content: center; overflow: hidden; border: 0; border-radius: 11px; background: var(--cream); color: var(--ink); cursor: pointer; font-size: 11px; font-weight: 800; transition: background .2s ease, color .2s ease, transform .2s ease; }
-.subscribe-button:hover { background: var(--accent); color: var(--surface); }
+.subscribe-button { position: relative; display: flex; width: 118px; height: 100%; flex: 0 0 auto; align-items: center; justify-content: center; overflow: hidden; border: 0; border-radius: 11px; cursor: pointer; font-size: 11px; font-weight: 800; transition: background .2s ease, color .2s ease, transform .2s ease; }
 .subscribe-button:active { transform: scale(.94); }
 .subscribe-button span { position: relative; z-index: 1; transition: opacity .2s ease, transform .2s ease; }
 .subscribe-arrow { position: absolute; left: 12px; width: 30px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transform: translateX(-45px); transition: transform .3s ease; }
