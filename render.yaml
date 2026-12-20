@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: cloudcoredb
+    runtime: python
+    plan: free
+    branch: main
+    buildCommand: pip install -r requirements.txt && npm --prefix frontend ci && npm --prefix frontend run build
+    startCommand: python database/supabase/install.py && python -m uvicorn backend.render_app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.14.8"
+      - key: NODE_VERSION
+        value: "22.22.2"
+      - key: PGSSLMODE
+        value: require
+      - key: CLOUDCOREDB_DATABASE_URL
+        sync: false

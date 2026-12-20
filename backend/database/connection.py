@@ -6,6 +6,11 @@ from dotenv import load_dotenv
 load_dotenv(dotenv_path=Path(__file__).resolve().parents[2] / ".env")
 
 def get_connection():
+    url = os.getenv("CLOUDCOREDB_DATABASE_URL")
+    if url:
+        from backend.database.postgres import connect
+        return connect(url)
+
     prefix = "CLOUDCOREDB_"
     values = {
         "host": os.getenv(prefix + "DB_HOST", os.getenv("DB_HOST", "127.0.0.1")),

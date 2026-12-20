@@ -138,7 +138,7 @@ info "Environment configuration loaded."
 
 info "Checking Python dependencies..."
 
-if ! python3 -c "import fastapi, uvicorn, mysql.connector, dotenv" 2>/dev/null; then
+if ! python3 -c "import fastapi, uvicorn, mysql.connector, dotenv, psycopg" 2>/dev/null; then
 
     warn "Some Python dependencies are missing."
 

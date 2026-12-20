@@ -1,7 +1,7 @@
 "use strict";
 
 (() => {
-  const API_BASE_URL = "http://127.0.0.1:8000/api/v1";
+  const API_BASE_URL = "/api/v1";
   const ACCOUNT_STORAGE_KEY = "cloudcoredb.user";
 
   function authHeaders() {
@@ -201,7 +201,7 @@
       window.setTimeout(() => setMode("sign-in"), 1100);
     } catch (error) {
       console.error("Password reset request failed:", error);
-      showMessage(resetMessage, "Could not reach the API. Make sure the backend is running on port 8000.", true);
+      showMessage(resetMessage, "Could not reach the API. Please try again shortly.", true);
     } finally {
       submitButton.disabled = false;
     }
@@ -253,7 +253,7 @@
       window.setTimeout(() => { window.location.href = "./dashboard.html#overview"; }, 300);
     } catch (error) {
       console.error("Sign-in request failed:", error);
-      showMessage(signInMessage, "Could not reach the CloudCoreDB API. Make sure the backend is running on port 8000.", true);
+      showMessage(signInMessage, "Could not reach the CloudCoreDB API. Please try again shortly.", true);
     } finally {
       submitButton.disabled = false;
     }
@@ -317,14 +317,14 @@
       showMessage(signInMessage, "Account created. Sign in with your new credentials.");
     } catch (error) {
       console.error("Account creation request failed:", error);
-      const apiIsHealthy = await fetch("http://127.0.0.1:8000/openapi.json", { cache: "no-store" })
+      const apiIsHealthy = await fetch("/openapi.json", { cache: "no-store" })
         .then((healthResponse) => healthResponse.ok)
         .catch(() => false);
       if (apiIsHealthy) {
         showMessage(createMessage, "The API is running, but account creation failed. Check the backend or database response.", true);
         return;
       }
-      showMessage(createMessage, "Could not reach the API. Make sure the backend is running on port 8000.", true);
+      showMessage(createMessage, "Could not reach the API. Please try again shortly.", true);
     } finally {
       submitButton.disabled = false;
     }

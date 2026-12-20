@@ -2,11 +2,11 @@
 
 CloudCoreDB is a full-stack demo of how a cloud platform allocates virtual machines across **Lahore, Islamabad and Karachi**. Request a VM, see how much capacity it reserves, then follow the request through the activity log and billing dashboard.
 
-[Run locally](#run-locally) · [Try a VM request](#try-a-vm-request) · [Database guide](database/README.md) · [Frontend guide](frontend/README.md)
+[Deploy on Render](#deploy-on-render) · [Run locally](#run-locally) · [Try a VM request](#try-a-vm-request) · [Database guide](database/README.md) · [Frontend guide](frontend/README.md)
 
 ![CloudCoreDB landing page with a wired 3D server rack and capacity counters](docs/screenshots/landing.png)
 
-The landing page uses Three.js, GSAP ScrollTrigger and Lenis to show one rack growing into a fleet. The desktop animation uses demo values of 24 TB and 12 VMs per rack. The dashboard reads its own capacity figures from MySQL.
+The landing page uses Three.js, GSAP ScrollTrigger and Lenis to show one rack growing into a fleet. The desktop animation uses demo values of 24 TB and 12 VMs per rack. The dashboard reads capacity from the configured database.
 
 ## Dashboard
 
@@ -20,13 +20,24 @@ The landing page uses Three.js, GSAP ScrollTrigger and Lenis to show one rack gr
 | Recent activity | Open **View all** to search VM events by name, status or current region. |
 | Billing | Review prices, apply coupons, inspect invoices and simulate payments. |
 
-The browser sends requests to FastAPI. The backend validates the session and permissions, then calls MySQL through Connector/Python. Stored procedures handle VM allocation, capacity changes and billing. The project uses no ORM.
+The browser sends requests to FastAPI. The backend validates the session and permissions, then calls stored routines through MySQL Connector/Python locally or Psycopg on Supabase. The project uses no ORM.
 
 ## Account access
 
 ![Sign-in screen with User and Admin modes and a Create account tab](docs/screenshots/sign-in.png)
 
 New accounts receive the **User** role automatically. Users manage their own projects and VMs. **Admin** access requires a database role assignment. The sign-in selector alone cannot grant access.
+
+## Deploy on Render
+
+The [Render Blueprint](render.yaml) builds the three Vite pages and serves them alongside FastAPI on one HTTPS origin. The database runs on Supabase PostgreSQL.
+
+1. Create a dedicated Supabase project. Under **Connect**, copy the **Session pooler** URI on port 5432. Replace the password placeholder with the URL-encoded database password.
+2. [Open the Blueprint on Render](https://dashboard.render.com/blueprint/new?repo=https://github.com/hananqaisar-commits/cloudcoredb). Select the workspace and authorize this repository if prompted.
+3. Set the secret `CLOUDCOREDB_DATABASE_URL` to that URI in Render and apply the Blueprint. Keep the URI out of Git and Vite variables.
+4. Visit `/healthz` on the deployed service, then create a test account, sign in and request a VM to verify database access.
+
+The [installer](database/supabase/install.py) creates a private `cloudcoredb` schema on first launch. It seeds the catalog, regions, roles, prices and coupons. Restarts keep existing data. Local MySQL accounts and records stay local. See the [Supabase guide](database/supabase/README.md) for administrator access and upgrades.
 
 ## Run locally
 

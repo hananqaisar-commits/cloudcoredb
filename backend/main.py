@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from mysql.connector import Error as MySQLError
+from psycopg import Error as PostgresError
 
 app = FastAPI(
     title="CloudCoreDB API",
@@ -35,6 +36,20 @@ DATABASE_ERROR_MESSAGES = {
     "PROJECT_NAME_REQUIRED": (400, "Enter a project name."),
     "USER_HAS_PROJECTS": (409, "This user still owns projects. Transfer or remove those projects before deleting the account."),
 }
+
+
+@app.exception_handler(PostgresError)
+async def postgres_error_handler(request, exc: PostgresError):
+    if exc.sqlstate == "23505":
+        return JSONResponse(status_code=409, content={"detail": "A record with those details already exists."})
+    if exc.sqlstate == "P0001":
+        message = exc.diag.message_primary.upper()
+        status, detail = DATABASE_ERROR_MESSAGES.get(message, (400, "The database rejected the request."))
+    elif exc.sqlstate in ("23503", "23514", "23502"):
+        status, detail = 400, "Invalid resource or field value."
+    else:
+        status, detail = 503, "The database is temporarily unavailable."
+    return JSONResponse(status_code=status, content={"detail": detail})
 
 
 @app.exception_handler(MySQLError)

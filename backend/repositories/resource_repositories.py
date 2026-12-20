@@ -71,7 +71,8 @@ def get_resource_options(user_id):
         cursor.execute(
             """select flavor_id, region_id, price_per_hour from pricing
                where item_type = 'vm' and purchase_type = 'on_demand'
-                 and valid_to_date is null and valid_from_date <= utc_date()"""
+                 and valid_to_date is null and valid_from_date <= %s""",
+            (datetime.now(timezone.utc).date(),)
         )
         return {"projects": projects, "flavors": flavors, "images": images,
                 "prices": cursor.fetchall()}
