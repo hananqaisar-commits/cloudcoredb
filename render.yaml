@@ -3,6 +3,7 @@ services:
     name: cloudcoredb
     runtime: python
     plan: free
+    region: singapore
     branch: main
     buildCommand: pip install -r requirements.txt && npm --prefix frontend ci && npm --prefix frontend run build
     startCommand: python database/supabase/install.py && python -m uvicorn backend.render_app:app --host 0.0.0.0 --port $PORT

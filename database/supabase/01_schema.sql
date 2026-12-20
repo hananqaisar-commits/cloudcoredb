@@ -1,6 +1,4 @@
 -- Keep application data outside the schemas exposed by the Supabase Data API.
-create schema cloudcoredb;
-revoke all on schema cloudcoredb from public;
 set local search_path = cloudcoredb, pg_catalog;
 
 create table iam_users (

@@ -1,6 +1,6 @@
 # Supabase PostgreSQL
 
-The Render service uses the Supabase [session pooler](https://supabase.com/docs/guides/database/connecting-to-postgres#shared-pooler-session-mode) with TLS. Supply the connection URI only to the server. Use a dedicated project and a database role with permission to create a schema. Keep `cloudcoredb` out of Supabase's exposed schemas.
+The Render service uses the Supabase [session pooler](https://supabase.com/docs/guides/database/connecting-to-postgres#shared-pooler-session-mode) with TLS. Supply the connection URI only to the server. Use a dedicated project and a restricted login with `usage, create` on an empty private `cloudcoredb` schema. If the login can create schemas, the installer can create it instead. Keep `cloudcoredb` out of Supabase's exposed schemas.
 
 ## First launch
 
