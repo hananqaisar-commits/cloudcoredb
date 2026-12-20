@@ -1,6 +1,6 @@
 # CloudCoreDB frontend
 
-The frontend has three Vite pages: the scroll driven landing page, account access, and the dashboard. The landing page uses Three.js for the isometric rack scene, GSAP ScrollTrigger for the pinned story, and Lenis for smooth scrolling. It uses the CloudCoreDB cream, ink, sand, and vermilion palette.
+The landing page, account screens and dashboard share the palette in `styles.css`. Cream surfaces use `--cream` and `--paper`, headings and actions use `--burgundy`, and status indicators use olive. The landing page renders the server with Three.js. Lenis runs on the GSAP ticker and feeds one pinned ScrollTrigger timeline.
 
 ## Run locally
 
@@ -32,11 +32,10 @@ To create the multi page production build, run `npm run build`; preview it with 
 
 ## Tune the scroll story
 
-`landing.js` exports `SCENE_TIMING`, which sets the scene positions in seconds along the scrubbed master timeline. Adjust `intro`, `exploded`, `assembled`, `scale`, `vms`, `regions`, `final`, and `end` together when changing the pacing. Scroll distance is set to eight viewport heights in the ScrollTrigger `end` callback.
-
-`LANDING_CONFIG` holds the desktop rack count (24), storage per rack (24 TB), VMs per rack (12), and the reduced mobile scene density (8 racks). The desktop story builds through 1, 2, 4, 8, 16, and 24 racks, reaching 576 TB and 288 VMs. Each hero rack separates its LAN switch, edge router, firewall, CPU compute nodes, hot-swap storage, dual PSUs/PDU, and cooling fans. The animated totals are derived from those values. The rack mesh dimensions, panel colors, and isometric staging are in `makeRack`, `positionForGrid`, and `positionForZone` in `landing.js`.
-
-Reduced motion keeps the scroll story and disables only smooth-scroll and the opening line-draw animation. On narrow screens the scene uses eight rack models and disables hover tooltips. The existing platform details, regional links, dashboard preview, account links, and footer remain below the pinned story.
+- **Timing.** Edit `SCENE_TIMING` in `landing.js` to change where the seven chapters begin. These are positions on an 8.4-unit timeline scrubbed over eight viewport heights. Adjust the tray stagger and camera easing in `buildTimeline()`. Wheel smoothing comes from the Lenis `lerp` in `configure()`. Keep `scrub: true` so reversing direction immediately reverses the animation.
+- **Capacity.** Set `rackCount`, `mobileRackCount`, `storagePerRackTb` and `vmsPerRack` in `LANDING_CONFIG`. The desktop sequence grows through 1, 2, 4, 8, 16 and 24 racks for a total of 576 TB and 288 VMs. Screens up to 700 px wide stop at 8 racks, 192 TB and 96 VMs. For other fleet sizes, check the step labels in `index.html`, region layout in `layoutFleet()` and camera bounds in `frameScene()`. The story illustrates example capacity independently of the dashboard API.
+- **Hardware.** `rack-panels.js` defines the faceplates, vents, drive bays and jack positions. `rack.js` builds the cream enclosure, movable trays, lights and three cable bundles. The camera starts close to the front, rises to show the eight parts and reaches an isometric view before the fleet grows. Edit `heroRack()` to adjust the offsets and `cableBundle()` to tune the bends.
+- **Accessibility.** Reduced motion uses a still for each chapter with native scrolling. Narrow screens omit the hover tooltip and leader lines. Without WebGL the page displays the assembled rack and both account and demo links.
 
 The landing page includes the rack hover tooltip, Newton's cradle loader, copy-link plaque, subscribe input, and a responsive footer with four social links. The subscribe form is a visual preview only and does not transmit or store email addresses. The social links currently open their network homepages because CloudCoreDB profile URLs were not included in the supplied UI snippet; replace their `href` values in `index.html` with the official profiles when available. The existing email/password account creation flow is unchanged.
 
