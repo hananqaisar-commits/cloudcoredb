@@ -3,6 +3,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import Lenis from "lenis";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import canopy from "./resources/canopy.svg?raw";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -27,7 +28,10 @@ export const LANDING_CONFIG = Object.freeze({
   mobileVmsPerRack: 12
 });
 
-const COLORS = Object.freeze({ cream: 0xfae8dc, ink: 0x351d1b, sand: 0xe9c8b0, accent: 0x767302, muted: 0xceae95 });
+const COLORS = Object.freeze({
+  top: 0xe8c9a8, side: 0x916c4e, frame: 0xc19b77, cable: 0x65232b, ink: 0x453025,
+  accent: 0x777b19, led: 0xa4a34a, trim: 0xdcc3a9, paper: 0xfff3e6
+});
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const storyPin = document.querySelector("#story-pin");
 const canvas = document.querySelector("#rack-canvas");
@@ -43,6 +47,7 @@ let scene;
 let camera;
 let lenis;
 let master;
+let storyProgress = 0;
 let rafVisible = true;
 let activeScene = "intro";
 let currentRack = null;
@@ -63,7 +68,8 @@ const zoneMarkerAnchors = {};
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
 const viewTarget = { x: 0, y: 1.65, z: 0, zoom: 1.78 };
-const drawState = { progress: 0 };
+const framing = { intro: 1, closeup: 1 };
+const drawState = { progress: 0, entrance: 0 };
 const capacityState = { racks: 1, storage: LANDING_CONFIG.storagePerRackTb, vms: 0 };
 const projectPoint = new THREE.Vector3();
 
@@ -132,12 +138,12 @@ function addRackLabel(parent, text, position, size = [0.48, 0.05]) {
   labelCanvas.width = 512;
   labelCanvas.height = 96;
   const context = labelCanvas.getContext("2d");
-  context.fillStyle = "#fff1de";
+  context.fillStyle = "#FFF3E6";
   context.fillRect(0, 0, labelCanvas.width, labelCanvas.height);
-  context.strokeStyle = "#351d1b";
+  context.strokeStyle = "#28180E";
   context.lineWidth = 5;
   context.strokeRect(3, 3, labelCanvas.width - 6, labelCanvas.height - 6);
-  context.fillStyle = "#351d1b";
+  context.fillStyle = "#28180E";
   context.font = "bold 96px Arial, sans-serif";
   context.textAlign = "center";
   context.textBaseline = "middle";
@@ -158,7 +164,7 @@ function addRackLabel(parent, text, position, size = [0.48, 0.05]) {
 // the same socket positions, including when the scroll direction reverses.
 function addPatchCables(rack, from, to, outputs, inputs, jacket) {
   const plug = new THREE.BoxGeometry(0.05, 0.044, 0.052);
-  const boot = makeMaterial(0x77414b);
+  const boot = makeMaterial(COLORS.cable);
   const plugPositions = (ports) => ports.map(({ x, y }) => ({ x, y, z: 0.669 }));
   addInstancedDetails(from.group, plug, boot, plugPositions(outputs));
   addInstancedDetails(to.group, plug, boot, plugPositions(inputs));
@@ -207,7 +213,7 @@ function addPatchCables(rack, from, to, outputs, inputs, jacket) {
   };
 }
 
-function makeRack(index, hero, region, isMobile) {
+function makeRack(index, hero, isMobile) {
   const group = new THREE.Group();
   group.position.set(2.2, 0, 0);
   scene.add(group);
@@ -216,8 +222,6 @@ function makeRack(index, hero, region, isMobile) {
     index,
     group,
     hero,
-    region,
-    meta: { id: `${region.code}-${String(region.localIndex).padStart(2, "0")}`, region: region.name, vms: LANDING_CONFIG.vmsPerRack },
     parts: [],
     lines: [],
     meshes: [],
@@ -225,8 +229,8 @@ function makeRack(index, hero, region, isMobile) {
   };
   const edgeColor = COLORS.ink;
   const edgeOpacity = hero ? 0.98 : 0.86;
-  const chassisColor = hero ? 0xdcaf91 : 0xf3dcca;
-  const sidePanelColor = hero ? 0xbd9074 : 0xedd0bb;
+  const chassisColor = hero ? COLORS.frame : 0xf3dcca;
+  const sidePanelColor = hero ? COLORS.side : 0xedd0bb;
   const componentOffsets = {
     chassis: { x: 0, y: 0, z: -0.24 },
     storage: { x: 0, y: -0.42, z: 0.22 },
@@ -246,12 +250,12 @@ function makeRack(index, hero, region, isMobile) {
     }
     addBox(part, [0.075, 3.12, 0.92], [0.82, 1.78, 0], sidePanelColor, edgeColor, edgeOpacity);
     addBox(part, [0.075, 3.12, 0.92], [-0.82, 1.78, 0], sidePanelColor, edgeColor, edgeOpacity);
-    addBox(part, [1.58, 3.12, 0.07], [0, 1.78, -0.42], hero ? 0x905e52 : 0xebcdb7, edgeColor, edgeOpacity);
-    for (const x of [-0.7, 0.7]) addBox(part, [0.045, 3.08, 0.055], [x, 1.78, 0.77], hero ? 0x632731 : 0xdab39d, edgeColor, edgeOpacity);
+    addBox(part, [1.58, 3.12, 0.07], [0, 1.78, -0.42], hero ? COLORS.side : 0xebcdb7, edgeColor, edgeOpacity);
+    for (const x of [-0.7, 0.7]) addBox(part, [0.045, 3.08, 0.055], [x, 1.78, 0.77], hero ? COLORS.cable : 0xdab39d, edgeColor, edgeOpacity);
 
     // Evenly spaced mounting holes give the front rails the familiar server-rack profile.
     const railHoleGeometry = new THREE.BoxGeometry(0.018, 0.018, 0.012);
-    const railHoleMaterial = makeMaterial(hero ? 0x351d1b : 0xbe907e, { roughness: 0.65, metalness: 0.24 });
+    const railHoleMaterial = makeMaterial(hero ? COLORS.ink : 0xbe907e, { roughness: 0.65, metalness: 0.24 });
     const railHoles = new THREE.InstancedMesh(railHoleGeometry, railHoleMaterial, 42);
     const hole = new THREE.Object3D();
     let holeIndex = 0;
@@ -266,14 +270,14 @@ function makeRack(index, hero, region, isMobile) {
     part.add(railHoles);
   });
 
-  const networkFace = hero ? 0x511d21 : 0xbd978d;
-  const applianceBody = hero ? 0xd7a987 : 0xf7e1d0;
+  const networkFace = hero ? COLORS.ink : 0xbd978d;
+  const applianceBody = hero ? COLORS.frame : 0xf7e1d0;
   const portGeometry = hero ? new THREE.BoxGeometry(0.073, 0.054, 0.016) : new THREE.BoxGeometry(0.045, 0.065, 0.016);
-  const portMaterial = makeMaterial(hero ? 0x351d1b : 0x855f55, { roughness: 0.58, metalness: 0.2 });
+  const portMaterial = makeMaterial(hero ? COLORS.ink : 0x855f55, { roughness: 0.58, metalness: 0.2 });
   const statusGeometry = new THREE.BoxGeometry(0.028, 0.028, 0.018);
   const statusMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const sockets = { compute: [] };
-  const portTrim = hero ? makeMaterial(0xd9bba0, { metalness: 0.4 }) : null;
+  const portTrim = hero ? makeMaterial(COLORS.frame, { metalness: 0.4 }) : null;
   const addNetworkDevice = (name, y, ports, offset) => {
     return addPart(rack, name, { x: 0, y: 0, z: 0 }, offset, (part) => {
       addBox(part, [1.34, 0.17, 0.72], [0, y, 0.24], applianceBody, edgeColor, edgeOpacity);
@@ -294,7 +298,7 @@ function makeRack(index, hero, region, isMobile) {
       addInstancedDetails(part, statusGeometry, statusMaterial, [
         { x: 0.52, y: y - 0.045, z: 0.642 },
         { x: 0.52, y: y + 0.045, z: 0.642 }
-      ], (light) => light === 0 ? COLORS.accent : 0xc7bc3e);
+      ], (light) => light === 0 ? COLORS.accent : COLORS.led);
     });
   };
 
@@ -306,14 +310,14 @@ function makeRack(index, hero, region, isMobile) {
     const shelfYs = [0.31, 0.58, 0.85];
     const driveGeometry = new THREE.BoxGeometry(0.22, 0.12, 0.024);
     const handleGeometry = new THREE.BoxGeometry(0.028, 0.066, 0.018);
-    const driveMaterial = makeMaterial(hero ? 0xf6dfcf : 0xfef2ea, { roughness: 0.38, metalness: 0.48 });
-    const handleMaterial = makeMaterial(hero ? 0x762d3b : 0xbe907e, { roughness: 0.48, metalness: 0.38 });
+    const driveMaterial = makeMaterial(hero ? COLORS.trim : COLORS.paper, { roughness: 0.38, metalness: 0.48 });
+    const handleMaterial = makeMaterial(hero ? COLORS.ink : 0xbe907e, { roughness: 0.48, metalness: 0.38 });
     const drivePositions = [];
     const handlePositions = [];
 
     shelfYs.forEach((y) => {
-      addBox(part, [1.36, 0.205, 0.72], [0, y, 0.24], hero ? 0xd3a384 : 0xf6dfcf, edgeColor, edgeOpacity);
-      addBox(part, [1.32, 0.17, 0.03], [0, y, 0.617], hero ? 0x5c2731 : 0xd3afa2, edgeColor, edgeOpacity);
+      addBox(part, [1.36, 0.205, 0.72], [0, y, 0.24], hero ? COLORS.frame : COLORS.trim, edgeColor, edgeOpacity);
+      addBox(part, [1.32, 0.17, 0.03], [0, y, 0.617], hero ? COLORS.ink : 0xd3afa2, edgeColor, edgeOpacity);
       for (const x of [-0.48, -0.16, 0.16, 0.48]) {
         drivePositions.push({ x, y, z: 0.641 });
         handlePositions.push({ x: x + 0.075, y, z: 0.657 });
@@ -326,15 +330,15 @@ function makeRack(index, hero, region, isMobile) {
   const compute = addPart(rack, "compute", { x: 0, y: 0, z: 0 }, componentOffsets.compute, (part) => {
     const nodeYs = [1.43, 1.74, 2.05, 2.36];
     const ventGeometry = new THREE.BoxGeometry(0.035, 0.085, 0.016);
-    const ventMaterial = makeMaterial(hero ? 0x30191b : 0x9d776c, { roughness: 0.68, metalness: 0.16 });
+    const ventMaterial = makeMaterial(hero ? COLORS.ink : 0x9d776c, { roughness: 0.68, metalness: 0.16 });
     const lightGeometry = new THREE.BoxGeometry(0.026, 0.026, 0.018);
     const lightMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const vents = [];
     const lights = [];
 
     nodeYs.forEach((y, node) => {
-      addBox(part, [1.34, 0.26, 0.72], [0, y, 0.24], hero ? 0xdfb498 : 0xf8e1ce, edgeColor, edgeOpacity);
-      addBox(part, [1.3, 0.22, 0.03], [0, y, 0.617], hero ? 0x511d21 : 0xceaa9a, edgeColor, edgeOpacity);
+      addBox(part, [1.34, 0.26, 0.72], [0, y, 0.24], hero ? COLORS.frame : 0xf8e1ce, edgeColor, edgeOpacity);
+      addBox(part, [1.3, 0.22, 0.03], [0, y, 0.617], hero ? COLORS.ink : 0xceaa9a, edgeColor, edgeOpacity);
       if (hero) {
         addRackLabel(part, `CPU ${String(node + 1).padStart(2, "0")}`, { x: 0.212, y, z: 0.64 }, [0.476, 0.148]);
         sockets.compute.push({ x: -0.11, y, z: 0.641 });
@@ -350,11 +354,11 @@ function makeRack(index, hero, region, isMobile) {
       addInstancedDetails(part, portGeometry, portMaterial, sockets.compute);
     }
     addInstancedDetails(part, ventGeometry, ventMaterial, vents);
-    addInstancedDetails(part, lightGeometry, lightMaterial, lights, (light) => light % 2 === 0 ? COLORS.accent : 0xc7bc3e);
+    addInstancedDetails(part, lightGeometry, lightMaterial, lights, (light) => light % 2 === 0 ? COLORS.accent : COLORS.led);
   });
 
   if (hero) {
-    const jacket = new THREE.MeshPhongMaterial({ color: 0x511d21, shininess: 24, specular: 0x76545b });
+    const jacket = new THREE.MeshPhongMaterial({ color: COLORS.cable, shininess: 24, specular: 0x8f5450 });
     // Upper switch ports go to the router. Lower ports feed the CPUs bottom to top.
     const uplinks = addPatchCables(rack, router, networkSwitch, sockets.router.slice(3), sockets.switch.slice(3, 6), jacket);
     const downlinks = addPatchCables(rack, networkSwitch, compute, sockets.switch.slice(6, 10), sockets.compute, jacket);
@@ -365,21 +369,21 @@ function makeRack(index, hero, region, isMobile) {
   }
 
   addPart(rack, "power", { x: 0, y: 0, z: 0 }, componentOffsets.power, (part) => {
-    addBox(part, [0.13, 2.75, 0.12], [-0.69, 1.78, -0.34], hero ? 0x6d3934 : 0xdebeaa, edgeColor, edgeOpacity);
+    addBox(part, [0.13, 2.75, 0.12], [-0.69, 1.78, -0.34], hero ? COLORS.ink : 0xdebeaa, edgeColor, edgeOpacity);
     for (let outlet = 0; outlet < 12; outlet += 1) {
-      addBox(part, [0.03, 0.025, 0.025], [-0.69, 0.54 + outlet * 0.22, -0.27], hero ? 0x351d1b : 0xba9582, edgeColor, edgeOpacity);
+      addBox(part, [0.03, 0.025, 0.025], [-0.69, 0.54 + outlet * 0.22, -0.27], hero ? COLORS.ink : 0xba9582, edgeColor, edgeOpacity);
     }
     for (const x of [-0.36, 0.36]) {
-      addBox(part, [0.54, 0.18, 0.7], [x, 1.08, 0.24], hero ? 0xd7ac8c : 0xf7e1d0, edgeColor, edgeOpacity);
-      addBox(part, [0.5, 0.14, 0.03], [x, 1.08, 0.617], hero ? 0x511d21 : 0xceaa9a, edgeColor, edgeOpacity);
-      addBox(part, [0.045, 0.08, 0.018], [x + 0.17, 1.08, 0.642], hero ? 0x30191b : 0xa78374, edgeColor, edgeOpacity);
+      addBox(part, [0.54, 0.18, 0.7], [x, 1.08, 0.24], hero ? COLORS.frame : 0xf7e1d0, edgeColor, edgeOpacity);
+      addBox(part, [0.5, 0.14, 0.03], [x, 1.08, 0.617], hero ? COLORS.ink : 0xceaa9a, edgeColor, edgeOpacity);
+      addBox(part, [0.045, 0.08, 0.018], [x + 0.17, 1.08, 0.642], hero ? COLORS.ink : 0xa78374, edgeColor, edgeOpacity);
       if (hero) addRackLabel(part, `PSU ${x < 0 ? "A" : "B"}`, { x: x - 0.06, y: 1.08, z: 0.641 }, [0.32, 0.1]);
     }
   });
 
   addPart(rack, "cooling", { x: 0, y: 0, z: 0 }, componentOffsets.cooling, (part) => {
-    addBox(part, [1.58, 0.17, 0.94], [0, 3.63, 0], hero ? 0xefccad : 0xe9c8b0, edgeColor, edgeOpacity);
-    for (const x of [-0.48, 0, 0.48]) addFan(part, [x, 3.74, 0], hero ? 0xd5ab8d : 0xe9cab3, edgeColor, edgeOpacity);
+    addBox(part, [1.58, 0.17, 0.94], [0, 3.63, 0], hero ? COLORS.top : 0xe9c8b0, edgeColor, edgeOpacity);
+    for (const x of [-0.48, 0, 0.48]) addFan(part, [x, 3.74, 0], hero ? COLORS.frame : 0xe9cab3, edgeColor, edgeOpacity);
   });
 
   rack.parts.forEach((part) => {
@@ -421,7 +425,6 @@ function makeRack(index, hero, region, isMobile) {
   vmMesh.userData.rack = rack;
   group.add(vmMesh);
   rack.vmMesh = vmMesh;
-  rack.meta.vms = LANDING_CONFIG.vmsPerRack;
   rack.group.userData.rack = rack;
   return rack;
 }
@@ -486,9 +489,19 @@ function setZoneAnchors(isMobile) {
   });
 }
 
+// Reuse the same rack models when the screen crosses the mobile breakpoint.
+function prepareRacks(isMobile) {
+  const count = isMobile ? LANDING_CONFIG.mobileRackCount : LANDING_CONFIG.rackCount;
+  for (let index = 0; index < count; index += 1) {
+    if (!racks[index]) racks.push(makeRack(index, index === 0, isMobile));
+    racks[index].region = regionForIndex(index, count);
+  }
+  setZoneAnchors(isMobile);
+}
+
 function initScene() {
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(COLORS.cream);
+
   const isMobile = mobileQuery.matches;
   const aspect = storyPin.clientWidth / Math.max(1, storyPin.clientHeight);
   Object.assign(viewTarget, isMobile
@@ -504,17 +517,11 @@ function initScene() {
   const keyLight = new THREE.DirectionalLight(0xffffff, 2.25);
   keyLight.position.set(-4, 9, 8);
   scene.add(keyLight);
-  const fillLight = new THREE.DirectionalLight(0xffffff, 0.65);
-  fillLight.position.set(7, 5, -6);
+  const fillLight = new THREE.DirectionalLight(0xfff3e6, 2.15);
+  fillLight.position.set(9, 1, -2);
   scene.add(fillLight);
 
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshBasicMaterial({ color: COLORS.cream }));
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.y = -0.08;
-  floor.renderOrder = -2;
-  scene.add(floor);
-
-  const grid = new THREE.GridHelper(42, 42, 0xaf8574, 0xe0bdae);
+  const grid = new THREE.GridHelper(42, 42, COLORS.frame, COLORS.trim);
   grid.position.y = -0.045;
   grid.material.transparent = true;
   grid.material.opacity = 0;
@@ -522,23 +529,45 @@ function initScene() {
   scene.add(grid);
   scene.userData.floorGrid = grid;
 
-  const visualRackCount = isMobile ? LANDING_CONFIG.mobileRackCount : LANDING_CONFIG.rackCount;
-  for (let index = 0; index < visualRackCount; index += 1) {
-    const region = regionForIndex(index, visualRackCount);
-    const rack = makeRack(index, index === 0, region, isMobile);
-    rack.group.scale.setScalar(index === 0 ? 1 : 0.001);
-    if (index > 0) rack.vmMesh.scale.setScalar(0.001);
-    racks.push(rack);
-  }
-  setZoneAnchors(isMobile);
-  return { isMobile, visualRackCount };
+  prepareRacks(isMobile);
+  // A soft contact shadow follows the original rack without adding a base.
+  const shade = document.createElement("canvas");
+  shade.width = shade.height = 128;
+  const brush = shade.getContext("2d");
+  const fade = brush.createRadialGradient(64, 64, 0, 64, 64, 64);
+  fade.addColorStop(0, "#453025aa");
+  fade.addColorStop(0.38, "#45302565");
+  fade.addColorStop(1, "#45302500");
+  brush.fillStyle = fade;
+  brush.fillRect(0, 0, 128, 128);
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 2.1),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(shade), transparent: true, depthWrite: false }));
+  shadow.rotation.order = "YXZ";
+  shadow.rotation.set(-Math.PI / 2, Math.PI / 4, 0);
+  shadow.position.set(0.44, 0, -0.28);
+  racks[0].group.add(shadow);
+  scene.userData.shadow = shadow;
 }
 
 function updateCamera() {
   camera.position.set(viewTarget.x + 12, viewTarget.y + 12, viewTarget.z + 12);
   camera.lookAt(viewTarget.x, viewTarget.y, viewTarget.z);
   camera.zoom = viewTarget.zoom;
-  camera.updateProjectionMatrix();
+  camera.clearViewOffset();
+  if (framing.closeup === 0) return;
+
+  // Move the orthographic window, keeping the full canvas available for the
+  // cable silhouettes and the shadow at both ends of the close-up.
+  const width = storyPin.clientWidth;
+  const height = storyPin.clientHeight;
+  const portrait = mobileQuery.matches && height > 520;
+  const openingX = portrait ? 0.5 : 0.733;
+  const openingY = portrait ? 0.63 : 0.466;
+  camera.updateMatrixWorld();
+  const center = projectPoint.set(2.2, 1.91, 0.12).project(camera);
+  const dx = (0.5 + center.x / 2 - openingX) * framing.intro;
+  const dy = THREE.MathUtils.lerp(mobileQuery.matches ? 0 : 0.06, 0.5 - center.y / 2 - openingY, framing.intro);
+  camera.setViewOffset(width, height, dx * width, dy * height * framing.closeup, width, height);
 }
 
 function resizeScene() {
@@ -551,7 +580,7 @@ function resizeScene() {
   camera.right = halfHeight * aspect;
   camera.top = halfHeight;
   camera.bottom = -halfHeight;
-  camera.updateProjectionMatrix();
+  updateCamera();
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(width, height, false);
   if (reduceMotion.matches) renderer.render(scene, camera);
@@ -559,7 +588,7 @@ function resizeScene() {
 
 function setLineProgress(progress) {
   for (const drawable of lineDrawables) {
-    drawable.line.geometry.setDrawRange(0, Math.ceil(drawable.vertexCount * progress));
+    drawable.line.geometry.setDrawRange(0, Math.ceil(drawable.vertexCount * Math.max(progress, drawState.entrance)));
   }
 }
 
@@ -624,7 +653,7 @@ function updateZoneMarkers() {
 
 function clearRackHover() {
   if (currentRack) {
-    currentRack.lines.forEach((line) => line.material.color.setHex(currentRack.hero ? COLORS.ink : COLORS.ink));
+    currentRack.lines.forEach((line) => line.material.color.setHex(COLORS.ink));
     currentRack = null;
   }
   if (tooltip) tooltip.hidden = true;
@@ -649,9 +678,10 @@ function handlePointerMove(event) {
     rack.lines.forEach((line) => line.material.color.setHex(COLORS.accent));
   }
   tooltip.hidden = false;
-  document.querySelector("#tooltip-id").textContent = rack.meta.id;
-  document.querySelector("#tooltip-region").textContent = `${rack.meta.region} region`;
-  document.querySelector("#tooltip-vms").textContent = String(rack.meta.vms);
+  const { code, localIndex, name } = rack.region;
+  document.querySelector("#tooltip-id").textContent = `${code}-${String(localIndex).padStart(2, "0")}`;
+  document.querySelector("#tooltip-region").textContent = `${name} region`;
+  document.querySelector("#tooltip-vms").textContent = String(LANDING_CONFIG.vmsPerRack);
   const x = Math.min(event.clientX - rect.left + 16, rect.width - 178);
   const y = Math.max(12, Math.min(event.clientY - rect.top + 14, rect.height - 112));
   tooltip.style.left = `${x}px`;
@@ -661,6 +691,7 @@ function handlePointerMove(event) {
 function handlePointerLeave() { clearRackHover(); }
 
 function makeTimeline(isMobile) {
+  const fleet = racks.slice(0, isMobile ? LANDING_CONFIG.mobileRackCount : LANDING_CONFIG.rackCount);
   const fitFleetZoom = () => Math.min(0.68, Math.max(0.28, 5.5 * (storyPin.clientWidth / Math.max(1, storyPin.clientHeight)) / 14.2));
   const finalScale = isMobile ? 0.38 : fitFleetZoom;
   const fleetScale = isMobile ? 0.46 : fitFleetZoom;
@@ -669,6 +700,9 @@ function makeTimeline(isMobile) {
   const grid = scene.userData.floorGrid;
   gsap.set(copyBlocks, { autoAlpha: 0 });
   gsap.set("[data-scene='intro']", { autoAlpha: 1 });
+  gsap.set(".spec-table", { autoAlpha: 1, yPercent: 0 });
+  scene.userData.shadow.material.opacity = 1;
+  gsap.set(".scene-caption", { autoAlpha: 0 });
   gsap.set(zoneMarkerElements.values ? [...zoneMarkerElements.values()] : [], { autoAlpha: 0 });
 
   const timeline = gsap.timeline({
@@ -685,11 +719,20 @@ function makeTimeline(isMobile) {
     }
   });
   // ScrollTrigger can render/revert the timeline without passing an animation argument.
-  timeline.eventCallback("onUpdate", () => updateSceneStatus(timeline.time()));
+  timeline.eventCallback("onUpdate", () => {
+    // ScrollTrigger may refresh the old layout before the media query fires.
+    if (isMobile === mobileQuery.matches) storyProgress = timeline.progress();
+    updateSceneStatus(timeline.time());
+  });
 
   if (!reduceMotion.matches) {
     timeline.to(drawState, { progress: 1, duration: 0.86, ease: "none", onUpdate: () => setLineProgress(drawState.progress) }, SCENE_TIMING.intro);
   }
+  timeline.to(framing, { intro: 0, duration: 0.63, onUpdate: updateCamera }, SCENE_TIMING.exploded - 0.43);
+  timeline.to(framing, { closeup: 0, duration: 0.75, onUpdate: updateCamera }, SCENE_TIMING.scale + 0.15);
+  timeline.to(scene.userData.shadow.material, { opacity: 0, duration: 0.5 }, SCENE_TIMING.exploded - 0.35);
+  timeline.to(".spec-table", { autoAlpha: 0, yPercent: 12, duration: 0.28 }, SCENE_TIMING.exploded - 0.49);
+  timeline.to(".scene-caption", { autoAlpha: 1, duration: 0.22 }, SCENE_TIMING.exploded);
   timeline.to("[data-scene='intro']", { autoAlpha: 0, duration: 0.28 }, SCENE_TIMING.exploded - 0.16);
   timeline.to("[data-scene='explode']", { autoAlpha: 1, duration: 0.32 }, SCENE_TIMING.exploded);
   hero.parts.forEach((part, index) => {
@@ -721,7 +764,7 @@ function makeTimeline(isMobile) {
     duration: 1.6,
     onUpdate: updateCamera
   }, SCENE_TIMING.scale + 0.15);
-  racks.forEach((rack, index) => {
+  fleet.forEach((rack, index) => {
     const position = positionForGrid(index, isMobile);
     if (!isMobile) {
       position.x += 4 * Math.SQRT1_2;
@@ -751,10 +794,10 @@ function makeTimeline(isMobile) {
 
   timeline.to("[data-scene='scale']", { autoAlpha: 0, duration: 0.24 }, SCENE_TIMING.vms - 0.12);
   timeline.to("[data-scene='vms']", { autoAlpha: 1, duration: 0.3 }, SCENE_TIMING.vms);
-  racks.forEach((rack, index) => {
+  fleet.forEach((rack, index) => {
     timeline.to(rack.vmMesh.scale, { x: 1, y: 1, z: 1, duration: 0.56, ease: "power2.out" }, SCENE_TIMING.vms + 0.08 + index * (isMobile ? 0.045 : 0.03));
   });
-  const totalVms = (isMobile ? LANDING_CONFIG.mobileRackCount : LANDING_CONFIG.rackCount) * LANDING_CONFIG.vmsPerRack;
+  const totalVms = fleet.length * LANDING_CONFIG.vmsPerRack;
   timeline.to(capacityState, { vms: totalVms, duration: 1.15, ease: "power1.inOut", onUpdate: updateCounters }, SCENE_TIMING.vms + 0.08);
 
   timeline.to("[data-scene='vms']", { autoAlpha: 0, duration: 0.24 }, SCENE_TIMING.regions - 0.12);
@@ -768,7 +811,7 @@ function makeTimeline(isMobile) {
     onUpdate: updateCamera
   }, SCENE_TIMING.regions);
   timeline.to(grid.material, { opacity: 0.5, duration: 0.6 }, SCENE_TIMING.regions + 0.08);
-  racks.forEach((rack) => {
+  fleet.forEach((rack) => {
     const position = positionForZone(rack, isMobile);
     timeline.to(rack.group.position, { ...position, duration: 1.1, ease: "power2.inOut" }, SCENE_TIMING.regions + 0.1);
   });
@@ -782,6 +825,7 @@ function makeTimeline(isMobile) {
 }
 
 function resetStoryState(isMobile) {
+  framing.intro = framing.closeup = 1;
   Object.assign(viewTarget, isMobile
     ? { x: 0, y: 4.9, z: 0, zoom: 0.68 }
     : { x: 0, y: 1.65, z: 0, zoom: Math.min(1.78, 1.55 * (storyPin.clientWidth / Math.max(1, storyPin.clientHeight))) });
@@ -808,6 +852,11 @@ function resetStoryState(isMobile) {
 
 function renderFrame() {
   if (!renderer || !rafVisible) return;
+  // Skip the miniature, unrevealed copies during the close-ups.
+  for (const rack of racks) {
+    rack.group.visible = rack.group.scale.x > 0.001;
+    rack.vmMesh.visible = rack.vmMesh.scale.x > 0.001;
+  }
   racks[0].updateCables();
   renderer.render(scene, camera);
   updateZoneMarkers();
@@ -815,27 +864,108 @@ function renderFrame() {
 
 function failToStatic() {
   document.body.classList.add("static-story");
-  copyBlocks.forEach((block) => {
-    const current = block.dataset.scene === "final";
-    block.style.visibility = current ? "visible" : "hidden";
-    block.style.opacity = current ? "1" : "0";
-    block.setAttribute("aria-hidden", String(!current));
-  });
+  setCopyScene("intro");
   loader.classList.add("is-ready");
 }
 
+function showCapacity() {
+  if (!master) {
+    const specs = document.querySelector(".spec-table");
+    specs.tabIndex = -1;
+    specs.focus({ preventScroll: true });
+    specs.scrollIntoView({ block: "center" });
+    return;
+  }
+  const { start, end } = master.scrollTrigger;
+  const settled = SCENE_TIMING.scale - 0.16;
+  const y = start + (end - start) * settled / master.duration();
+  const focusHeading = () => document.querySelector(".story-copy-capacity h2").focus({ preventScroll: true });
+  if (lenis) lenis.scrollTo(y, { onComplete: focusHeading });
+  else {
+    window.scrollTo(0, y);
+    ScrollTrigger.update();
+    focusHeading();
+  }
+}
+
+function bindCanopy() {
+  const corner = document.querySelector(".canopy");
+  corner.innerHTML = canopy;
+  const branches = [...corner.querySelectorAll(".branch")].map((stem, i) => ({
+    stem, leaves: [...stem.querySelectorAll("use")], stiffness: 62 + i * 19,
+    angle: 0, speed: 0
+  }));
+  let previous = window.scrollY;
+  let moving = false;
+
+  // The branch bends with scroll velocity. The lighter tips lag the stem,
+  // then settle with it, even when the wheel changes direction mid-swing.
+  function sway(time, elapsed) {
+    const dt = Math.min(0.05, Math.max(0.001, elapsed / 1000));
+    const wind = gsap.utils.clamp(-1, 1, (window.scrollY - previous) / (1100 * dt));
+    previous = window.scrollY;
+    moving = false;
+    branches.forEach((branch, i) => {
+      const { stem, leaves, stiffness } = branch;
+      const bend = -wind * (2.5 + i) * (1 + 0.22 * Math.sin(time * 5 + i));
+      branch.speed += ((bend - branch.angle) * stiffness - 10 * branch.speed) * dt;
+      branch.angle += branch.speed * dt;
+      if (Math.abs(branch.angle) + Math.abs(branch.speed) > 0.015 && !reduceMotion.matches) {
+        moving = true;
+      } else {
+        branch.angle = branch.speed = 0;
+      }
+      stem.setAttribute("transform", `rotate(${branch.angle} 0 ${stem.dataset.pivot})`);
+      leaves.forEach((leaf, j) => {
+        const flutter = branch.angle * (1.15 + 0.6 * Math.sin(time * 7 + j)) - branch.speed * 0.07;
+        leaf.setAttribute("transform", `rotate(${flutter}) scale(${1 - Math.abs(flutter) * 0.012} 1)`);
+      });
+    });
+    if (!moving) gsap.ticker.remove(sway);
+  }
+  window.addEventListener("scroll", () => {
+    if (moving || reduceMotion.matches) return;
+    moving = true;
+    gsap.ticker.add(sway);
+  }, { passive: true });
+}
+
 function bindLandingActions() {
+  const menu = document.querySelector(".platform-menu");
+  const nav = document.querySelector(".landing-nav");
+  const toggle = document.querySelector(".nav-toggle");
+  function setNav(open) {
+    nav.classList.toggle("is-open", open);
+    toggle.setAttribute("aria-expanded", String(open));
+    if (!open) menu.open = false;
+  }
+  toggle.addEventListener("click", () => setNav(!nav.classList.contains("is-open")));
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest(".nav-toggle, .platform-menu summary")) setNav(false);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    if (menu.open) menu.querySelector("summary").focus();
+    else if (nav.classList.contains("is-open")) toggle.focus();
+    setNav(false);
+  });
+  document.querySelectorAll("[data-capacity]").forEach(button => button.addEventListener("click", showCapacity));
+  try {
+    const account = localStorage.getItem("cloudcoredb.user") || sessionStorage.getItem("cloudcoredb.user");
+    if (account && JSON.parse(account).access_token) document.querySelector(".button-deploy").href = "./dashboard.html#vms";
+  } catch { /* Private browsing can disable storage. Keep the sign-up link. */ }
+
   const plaqueButton = document.querySelector("#copy-demo-link");
   const plaqueAddress = document.querySelector("#plaque-demo-address");
   const plaqueStatus = document.querySelector("#plaque-copy-status");
-  const shareUrl = `${window.location.origin}${window.location.pathname}`;
+  const shareUrl = new URL("./dashboard.html", window.location.href).href;
   plaqueAddress.textContent = shareUrl;
 
   plaqueButton.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(shareUrl);
       plaqueButton.classList.add("is-copied");
-      plaqueStatus.textContent = "CloudCoreDB landing page link copied.";
+      plaqueStatus.textContent = "CloudCoreDB demo link copied.";
       document.querySelector(".plaque-hint-click").textContent = "Address copied";
       window.setTimeout(() => {
         plaqueButton.classList.remove("is-copied");
@@ -883,9 +1013,8 @@ function configureScrollExperience(isMobile) {
 }
 
 function boot() {
-  let isMobile = mobileQuery.matches;
   try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance" });
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(storyPin.clientWidth, storyPin.clientHeight, false);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -898,6 +1027,10 @@ function boot() {
   }
 
   document.body.classList.add("webgl-ready");
+  gsap.to(drawState, {
+    entrance: 1, duration: reduceMotion.matches ? 0 : 0.95, ease: "power2.out",
+    onUpdate: () => setLineProgress(drawState.progress)
+  });
   resizeScene();
   storyObserver = new IntersectionObserver(([entry]) => { rafVisible = entry.isIntersecting; }, { threshold: 0 });
   storyObserver.observe(document.querySelector(".scroll-story"));
@@ -907,17 +1040,33 @@ function boot() {
   canvas.addEventListener("pointermove", handlePointerMove, { passive: true });
   canvas.addEventListener("pointerleave", handlePointerLeave, { passive: true });
   gsap.ticker.add(renderFrame);
-  configureScrollExperience(isMobile);
+  configureScrollExperience(mobileQuery.matches);
 
-  renderer.render(scene, camera);
+  renderFrame();
   requestAnimationFrame(() => loader.classList.add("is-ready"));
 }
 
-reduceMotion.addEventListener("change", (event) => {
-  if (renderer && !document.body.classList.contains("static-story")) configureScrollExperience(mobileQuery.matches);
+mobileQuery.addEventListener("change", ({ matches }) => {
+  if (!master) return;
+  const progress = storyProgress;
+  // Wait for the previous pin to finish refreshing before setting the new one.
+  requestAnimationFrame(() => {
+    prepareRacks(matches);
+    configureScrollExperience(matches);
+    if (progress > 0 && progress < 1) {
+      const { start, end } = master.scrollTrigger;
+      window.scrollTo(0, start + progress * (end - start));
+      ScrollTrigger.update();
+    }
+  });
 });
 
-window.addEventListener("pagehide", () => {
+reduceMotion.addEventListener("change", () => {
+  if (master) configureScrollExperience(mobileQuery.matches);
+});
+
+window.addEventListener("pagehide", (event) => {
+  if (event.persisted) return;
   storyObserver?.disconnect();
   resizeObserver?.disconnect();
   lenis?.destroy();
@@ -926,5 +1075,6 @@ window.addEventListener("pagehide", () => {
   renderer?.dispose();
 });
 
+bindCanopy();
 bindLandingActions();
 boot();

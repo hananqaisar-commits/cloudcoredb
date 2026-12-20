@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 724" preserveAspectRatio="none">
+  <defs>
+    <filter id="diffuse" x="-15%" y="-20%" width="140%" height="150%">
+      <feGaussianBlur stdDeviation="24"/>
+    </filter>
+    <filter id="soft" x="-15%" y="-20%" width="140%" height="150%">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+  </defs>
+  <g transform="rotate(34 580 362)">
+    <g filter="url(#diffuse)" opacity=".83">
+      <g fill="#DCC3A9" opacity=".24">
+        <path d="M-180 240Q90 302 201 308L1300 285V354L-180 324Z"/>
+        <path d="M-150 445C235 425 371 550 878 510L1330 474V550Q528 602-150 505Z"/>
+        <path d="M-140 625L1260 708V790L-140 695Z"/>
+        <path d="M-200 836L800 865L1265 910L-200 933Z"/>
+        <path d="M700 21L1300 26V103L539 48Z"/>
+      </g>
+      <g fill="#FFF3E6">
+        <path d="M-130 364L1284 378V471L-130 408Z"/>
+        <path d="M-110 568Q558 632 1290 584L1260 651L-110 610Z"/>
+        <path d="M-100 147L1320 103V174L-100 178Z"/>
+      </g>
+    </g>
+    <g filter="url(#soft)">
+      <path fill="#FFFFFF" opacity=".27" d="M-50 266L438 292L961 273L1325 258L1260 278L428 306L-50 295ZM-60 552Q359 542 579 581L-80 575ZM516 316Q997 302 1290 313L896 332ZM-60 748L700 773L-60 772Z"/>
+      <path fill="#EAD6C1" opacity=".30" d="M-80 321Q286 312 550 342L-110 353ZM536 493L1320 446V490L934 483ZM102 730L950 776L520 773ZM512 219Q982 228 1255 187L1300 224Z"/>
+    </g>
+  </g>
+</svg>

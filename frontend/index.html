@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f6dfcf" />
+    <meta name="theme-color" content="#F7E9DA" />
     <meta name="description" content="See CloudCoreDB infrastructure grow from one virtual machine rack to a connected regional cloud." />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ws://localhost:* ws://127.0.0.1:*; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <title>CloudCoreDB — Room to grow</title>
@@ -14,56 +14,76 @@
   </head>
   <body class="landing-body">
     <a class="skip-link" href="#platform">Skip to platform details</a>
+    <div class="canopy" aria-hidden="true"></div>
     <main id="top">
       <section class="scroll-story" id="scale" aria-label="CloudCoreDB infrastructure story">
         <div class="story-pin" id="story-pin">
           <canvas class="rack-canvas" id="rack-canvas" aria-label="Isometric server racks assembling, scaling into three CloudCoreDB regions, and filling with virtual machines"></canvas>
-          <div class="scene-fallback" aria-hidden="true">
-            <svg viewBox="0 0 500 420" role="presentation">
-              <g fill="none" stroke="var(--burgundy)" stroke-linejoin="round" stroke-width="2">
-                <path fill="var(--sand)" d="m120 118 166-68 102 58-165 72z" />
-                <path fill="var(--outline)" d="m120 118 103 62v180l-103-60z" />
-                <path fill="var(--surface)" d="m223 180 165-72v181l-165 71z" />
-                <path d="m239 197 132-58v23l-132 58zm0 37 132-58v23l-132 58zm0 37 132-58v23l-132 58zm0 37 132-58v23l-132 58z" />
-                <path stroke="var(--olive)" stroke-width="5" d="m255 203 8-4m-8 41 8-4m-8 41 8-4m-8 41 8-4" />
-                <path d="m120 298 103 60 165-69" />
-                <path stroke="var(--outline)" d="M55 381h390M84 350h330M124 319h270M166 288h220M207 257h170" />
-              </g>
-            </svg>
-          </div>
+          <div class="scene-fallback" aria-hidden="true"></div>
           <div class="zone-marker-set" aria-hidden="true">
             <span data-zone-label="lahore">Lahore <i>PK-LHE</i></span>
             <span data-zone-label="islamabad">Islamabad <i>PK-ISB</i></span>
             <span data-zone-label="karachi">Karachi <i>PK-KHI</i></span>
           </div>
-          <div class="scene-wash" aria-hidden="true"></div>
 
           <header class="landing-header">
             <a class="landing-brand" href="#top" aria-label="CloudCoreDB home">
               <span class="brand-mark"><img src="./resources/logoCloud.png" alt="" /></span>
               <span>CloudCoreDB</span>
             </a>
-            <nav class="landing-nav" aria-label="Main navigation">
-              <a href="#platform">Platform</a>
-              <a href="#scale">Capacity</a>
+            <nav class="landing-nav" id="landing-nav" aria-label="Main navigation">
+              <details class="platform-menu">
+                <summary>Platform <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></summary>
+                <div class="platform-links">
+                  <a href="#platform">Platform overview</a>
+                  <a href="./dashboard.html#vms">Virtual machines</a>
+                  <a href="./dashboard.html">Explore the demo</a>
+                </div>
+              </details>
+              <button type="button" data-capacity>Capacity</button>
               <a href="#regions">Regions</a>
+              <a href="#pricing">Pricing</a>
             </nav>
             <div class="header-actions">
               <a class="sign-in-link" href="./auth.html#sign-in">Sign in</a>
-              <a class="button button-compact" href="./auth.html#create-account">Create account</a>
+              <a class="button button-compact" href="./auth.html#create-account">Create account
+                <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20"><path d="M2 10h15m-6-6 6 6-6 6" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
+              </a>
+              <button class="nav-toggle" type="button" aria-controls="landing-nav" aria-expanded="false" aria-label="Menu">
+                <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h20M2 12h20M2 18h20" stroke="currentColor" stroke-width="1.8"/></svg>
+              </button>
             </div>
           </header>
 
           <div class="story-copy story-copy-intro" data-scene="intro">
             <p class="eyebrow"><span class="eyebrow-dot"></span>Compute, storage &amp; networking</p>
-            <h1 id="hero-title">A cloud<br class="wide-break" /> that scales<br class="wide-break" /> with you.</h1>
+            <h1 id="hero-title">A cloud<br class="wide-break" /> that <em>scales</em><br class="wide-break" /> with you.</h1>
             <p class="story-summary">Deploy virtual machines, allocate storage and scale across three regions in Pakistan.</p>
-            <div class="spec-table" aria-label="Rack specifications">
-              <div><span>Storage per rack</span><strong>24 TB</strong></div>
-              <div><span>Virtual machines</span><strong>Up to 12</strong></div>
-              <div><span>Regions</span><strong>03 locations</strong></div>
+            <div class="story-actions">
+              <a class="button button-deploy" href="./auth.html#create-account">Deploy now
+                <svg aria-hidden="true" width="19" height="19" viewBox="0 0 20 20"><path d="M2 10h15m-6-6 6 6-6 6" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
+              </a>
+              <button type="button" class="button button-outline" data-capacity>
+                <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M2 1.3a.75.75 0 0 1 1.15-.63l11.2 6.68a.75.75 0 0 1 0 1.3l-11.2 6.68A.75.75 0 0 1 2 14.7Z"/></svg>
+                View capacity
+              </button>
             </div>
           </div>
+
+          <dl class="spec-table" aria-label="Rack specifications">
+            <div>
+              <dt><svg viewBox="0 0 40 40" aria-hidden="true"><path d="m20 3 17 8-17 8-17-8zM6 18l-3 2 17 8 17-8-3-2M6 27l-3 2 17 8 17-8-3-2"/></svg>Storage per rack</dt>
+              <dd>24 TB</dd>
+            </div>
+            <div>
+              <dt><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="3.5" y="5" width="33" height="23" rx="3"/><path d="M20 28v7m-7 0h14"/></svg>Virtual machines</dt>
+              <dd>Up to 12</dd>
+            </div>
+            <div>
+              <dt><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M33 16c0 9-13 21-13 21S7 25 7 16a13 13 0 1 1 26 0Z"/><circle cx="20" cy="16" r="4.5"/></svg>Regions in Pakistan</dt>
+              <dd>03</dd>
+            </div>
+          </dl>
 
           <div class="story-copy story-copy-explode" data-scene="explode" aria-hidden="true">
             <p class="eyebrow"><span class="eyebrow-dot"></span>Hardware</p>
@@ -74,7 +94,7 @@
 
           <div class="story-copy story-copy-capacity" data-scene="capacity" aria-hidden="true">
             <p class="eyebrow"><span class="eyebrow-dot"></span>Single rack</p>
-            <h2>One rack.<br />24 TB of storage.</h2>
+            <h2 tabindex="-1">One rack.<br />24 TB of storage.</h2>
             <p class="story-summary">Three banks of hot-swap drives sit below the compute nodes, with dedicated cooling and redundant power.</p>
             <div class="live-metrics"><div><strong id="rack-counter">01</strong><span>rack online</span></div><div><strong><b id="storage-counter">24</b> TB</strong><span>storage capacity</span></div></div>
           </div>
@@ -148,6 +168,7 @@
           <article class="workflow-step"><span class="workflow-number">01</span><div><h3>Choose where it runs</h3><p>Place virtual machines in the region closest to your workload.</p></div><span class="workflow-symbol" aria-hidden="true">⌖</span></article>
           <article class="workflow-step"><span class="workflow-number">02</span><div><h3>Bring services together</h3><p>See instances, storage usage, and health in one workspace.</p></div><span class="workflow-symbol" aria-hidden="true">▤</span></article>
           <article class="workflow-step"><span class="workflow-number">03</span><div><h3>Scale at your pace</h3><p>Add capacity as the work grows, from a small cluster to a larger fleet.</p></div><span class="workflow-symbol" aria-hidden="true">▦</span></article>
+          <article class="workflow-step" id="pricing"><span class="workflow-number">04</span><div><h3>Hourly VM pricing</h3><p>Choose a region and compute size in Request VM to see your hourly rate before tax and discounts. The first hour is billed when you create the VM.</p></div><a class="workflow-symbol" aria-label="View virtual machines" href="./dashboard.html#vms">↗</a></article>
         </div>
       </section>
 
@@ -161,18 +182,24 @@
       </section>
 
       <section class="landing-cta" aria-labelledby="landing-cta-title">
-        <div class="cta-mark" aria-hidden="true"><span>CC</span><i></i><i></i><i></i></div>
-        <div><p class="eyebrow">Start with what you need today</p><h2 id="landing-cta-title">Make room for what comes next.</h2><p>Set up your CloudCoreDB account and start planning your virtual machine fleet.</p></div>
+        <svg class="cta-mark" viewBox="0 0 86 140" fill="none" stroke="currentColor" aria-hidden="true">
+          <path d="M43 1 85 70 43 139 1 70Z"/>
+          <path d="M43 21 72 70 43 119 14 70Z" stroke="var(--outline)"/>
+          <g stroke-width="1.4">
+            <ellipse cx="43" cy="62" rx="10" ry="3"/>
+            <path d="M33 62v6a10 3 0 0 0 20 0v-6m-20 6v6a10 3 0 0 0 20 0v-6m-20 6v5a10 3 0 0 0 20 0v-5M37 67v1m0 5v1m0 4v1"/>
+          </g>
+        </svg>
+        <div><p class="eyebrow">Start with what you need today</p><h2 id="landing-cta-title">Make room for what<br /> comes <em>next</em>.</h2><p>Set up your CloudCoreDB account and start planning your virtual machine fleet.</p></div>
         <div class="cta-actions">
           <a class="button button-primary" href="./auth.html#create-account">Get started <span aria-hidden="true">↗</span></a>
           <a class="quiet-link" href="./dashboard.html">Explore the demo <span aria-hidden="true">↗</span></a>
           <!-- From Uiverse.io by dexter-st - https://uiverse.io/dexter-st/terrible-mule-36 | MIT License, Copyright (c) dexter-st -->
           <div class="plaque-wrap">
             <button class="plaque-button" id="copy-demo-link" type="button" aria-label="Copy CloudCoreDB demo link">
-              <span class="plaque-frame" aria-hidden="true"><i class="plaque-point top left"></i><i class="plaque-point top right"></i><i class="plaque-point bottom left"></i><i class="plaque-point bottom right"></i></span>
-              <span class="plaque-copy"><span class="plaque-copy-label">CloudCoreDB demo</span><span class="plaque-copy-value" id="plaque-demo-address">Copy this landing page link</span></span>
+              <span class="plaque-frame" aria-hidden="true"></span>
+              <span class="plaque-copy"><span class="plaque-copy-label">CloudCoreDB demo<small>See it in action.</small></span><span class="plaque-copy-value" id="plaque-demo-address">Copy the demo link</span></span>
             </button>
-            <span class="plaque-hint plaque-hint-hover">Hover to reveal address</span>
             <span class="plaque-hint plaque-hint-click">Click to copy</span>
             <span class="sr-only" id="plaque-copy-status" role="status" aria-live="polite"></span>
           </div>
@@ -183,7 +210,10 @@
         <div><p class="eyebrow">CloudCoreDB updates</p><h2 id="subscribe-title">A little more signal.</h2><p>Leave your email for product and infrastructure notes.</p></div>
         <!-- From Uiverse.io by vinodjangid07 - https://uiverse.io/vinodjangid07/plastic-parrot-51 | MIT License, Copyright (c) vinodjangid07 (Vinod Jangid) -->
         <form class="subscribe-form" id="subscribe-form">
-          <svg class="subscribe-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.79 11.34l-3.34-6.68A3 3 0 0 0 14.76 3H9.24a3 3 0 0 0-2.69 1.66l-3.34 6.68a2 2 0 0 0-.21.9V18a3 3 0 0 0 3 3h12a3 3 0 0 0 3-3v-5.76a2 2 0 0 0-.21-.9zM8.34 5.55a1 1 0 0 1 .9-.55h5.52a1 1 0 0 1 .9.55L18.38 11H16a1 1 0 0 0-1 1v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-2a1 1 0 0 0-1-1H5.62z"/></svg>
+          <svg class="subscribe-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect x="1" y="3" width="22" height="18" rx="3" fill="currentColor"/>
+            <path d="m2 5 10 8L22 5" stroke="var(--surface)" stroke-width="1.5"/>
+          </svg>
           <label class="sr-only" for="subscribe-email">Email for CloudCoreDB updates</label>
           <input class="subscribe-input" id="subscribe-email" name="email" type="email" autocomplete="email" placeholder="you@company.com" required />
           <button class="subscribe-button" type="submit"><svg class="subscribe-arrow" viewBox="0 0 38 15" aria-hidden="true"><path d="M1 7.5h33m-6-6 6 6-6 6"/></svg><span>Subscribe</span></button>
