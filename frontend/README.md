@@ -1,6 +1,6 @@
 # CloudCoreDB frontend
 
-The landing page, account screens and dashboard share the palette in `styles.css`. Cream surfaces use `--cream` and `--paper`, headings and actions use `--burgundy`, and status indicators use olive. The landing page renders the server with Three.js. Lenis runs on the GSAP ticker and feeds one pinned ScrollTrigger timeline.
+The landing and account screens use the Pistachio & Burgundy palette in `landing.css` and `auth.css`. Both load Fraunces and Inter locally through `brand-fonts.css`. The account page uses CSS masks to show only the botanical details of the supplied reference. The form and button interactions remain native HTML and CSS. The landing page renders the server with Three.js. Lenis runs on the GSAP ticker and feeds one pinned ScrollTrigger timeline.
 
 ## Run locally
 
@@ -32,10 +32,11 @@ To create the multi page production build, run `npm run build`; preview it with 
 
 ## Tune the scroll story
 
-The rack geometry and motion follow the version in GitHub commit `caffe3e`. Its cream shell, burgundy faces and olive indicators are set in `COLORS` and `makeRack()` in `landing.js`.
+The rack geometry and motion follow the version in GitHub commit `caffe3e`. Its tan shell, burgundy cables and olive indicators are set in `COLORS` and `makeRack()` in `landing.js`.
 
 - **Timing.** `SCENE_TIMING` and `makeTimeline()` define the seven chapters over eight viewport heights. `configureScrollExperience()` connects Lenis to the GSAP ticker with a duration of 1.15 and direct scroll scrubbing.
 - **Capacity.** `LANDING_CONFIG` sets the demo values of 24 TB and 12 VMs per rack. Desktop grows through 1, 2, 4, 8, 16 and 24 racks, reaching 576 TB and 288 VMs. Narrow screens use 8 racks, 192 TB and 96 VMs. If you change these values, update the matching copy and milestones in `index.html` and review the layout in `positionForGrid()` and `positionForZone()`.
+- **Leaves.** The branch in `resources/canopy.svg` stays in the top corner. In `bindCanopy()`, scroll speed drives the bend of each stem and the tips settle independently. Reduced motion keeps the leaves still.
 - **Browser support.** The original rack requires WebGL. A static illustration and account links appear if WebGL cannot start. Reduced motion disables Lenis and the opening line drawing.
 
 The landing page includes the rack hover tooltip, Newton's cradle loader, copy-link plaque, subscribe input, and a responsive footer with four social links. The subscribe form is a visual preview only and does not transmit or store email addresses. The social links currently open their network homepages because CloudCoreDB profile URLs were not included in the supplied UI snippet; replace their `href` values in `index.html` with the official profiles when available. The existing email/password account creation flow is unchanged.
