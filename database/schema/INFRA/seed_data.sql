@@ -1,6 +1,6 @@
 -- Add a small, repeatable server inventory after regions, zones, and racks exist.
 INSERT INTO servers (
-    fk_rack_id, hostname, total_cpu, total_ram_gb, total_disk_gb,
+    rack_id, hostname, total_cpu, total_ram_gb, total_disk_gb,
     used_cpu, used_ram_gb, used_disk_gb, status
 )
 SELECT rk.id,

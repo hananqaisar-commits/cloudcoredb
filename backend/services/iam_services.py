@@ -2,6 +2,7 @@ from backend.repositories.iam_repositries import (
     assign_role_to_user,
     change_password_by_email,
     change_password_by_id,
+    delete_user as remove_user_account,
     get_all_roles,
     get_all_users,
     get_user_by_email,
@@ -112,3 +113,9 @@ def update_user_password_by_email(email, current_password, new_password):
 
 def reset_user_password_by_email(email, new_password):
     return change_password_by_email(str(email), password_hash(new_password))
+
+def reset_user_password(user_id, new_password):
+    return change_password_by_id(user_id, password_hash(new_password))
+
+def delete_user_account(user_id):
+    return remove_user_account(user_id)

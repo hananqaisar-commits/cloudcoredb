@@ -233,23 +233,16 @@
       }
 
       const roles = Array.isArray(result.roles) ? result.roles : [];
-      let loginMode = signInForm.elements.login_role.value;
-      const normalizedRoles = roles.map((role) => role.toLowerCase());
+      const normalizedRoles = roles.map((role) => String(role).trim().toLowerCase());
       const hasAdminRole = normalizedRoles.some((role) => ["admin", "administrator"].includes(role));
       const hasUserRole = normalizedRoles.some((role) => ["user", "standard user"].includes(role));
-      if (loginMode === "admin" && !hasAdminRole) {
-        showMessage(signInMessage, "This account does not have the Admin role. Ask your administrator to assign it.", true);
+      if (!hasUserRole && !hasAdminRole) {
+        showMessage(signInMessage, "No active workspace role was found for this account.", true);
         return;
       }
-      if (loginMode === "user" && !hasUserRole) {
-        if (hasAdminRole) {
-          loginMode = "admin";
-        } else {
-          showMessage(signInMessage, "This account does not have the User role. Ask your administrator to assign it.", true);
-          return;
-        }
-      }
-      if (hasAdminRole) loginMode = "admin";
+      // A stale selection cannot block User access or grant Admin privileges.
+      const requestedMode = signInForm.elements.login_role.value;
+      const loginMode = hasAdminRole && (!hasUserRole || requestedMode === "admin") ? "admin" : "user";
       signInForm.elements.login_role.value = loginMode;
       const account = { user_id: result.user_id, user_name: result.user_name, roles, login_mode: loginMode, access_token: result.access_token };
       localStorage.removeItem(ACCOUNT_STORAGE_KEY);
@@ -313,7 +306,13 @@
 
       const email = createForm.elements.email.value.trim();
       createForm.reset();
-      document.querySelector("#sign-in-email").value = email;
+      // A new account starts as User, even after a previous Admin sign-in attempt.
+      signInForm.reset();
+      signInForm.elements.login_role.value = "user";
+      if (signInForm.elements.password.type === "text") {
+        signInForm.querySelector("[data-password-toggle]").click();
+      }
+      signInForm.elements.email.value = email;
       setMode("sign-in");
       showMessage(signInMessage, "Account created. Sign in with your new credentials.");
     } catch (error) {

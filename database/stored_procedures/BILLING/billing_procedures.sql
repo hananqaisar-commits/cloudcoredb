@@ -64,7 +64,7 @@ BEGIN
     COMMIT;
 END  //
 
-CREATE PROCEDURE record_usage_for_hour(IN p_hour DATETIME)
+CREATE PROCEDURE record_usage_for_hour(IN p_hour DATETIME, IN p_vm_id INT)
 BEGIN
     DECLARE v_hour DATETIME;
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
@@ -74,19 +74,18 @@ BEGIN
     END;
 
     SET v_hour = DATE_FORMAT(p_hour, '%Y-%m-%d %H:00:00');
-    START TRANSACTION;
 
     IF EXISTS (
         SELECT 1 FROM vms v
         JOIN servers s ON s.id = v.server_id
-        JOIN racks rk ON rk.id = s.fk_rack_id
+        JOIN racks rk ON rk.id = s.rack_id
         JOIN availability_zones z ON z.id = rk.availability_zone_id
         LEFT JOIN pricing p ON p.item_type = 'vm'
              AND p.flavor_id = v.flavor_id
              AND p.region_id = z.region_id
              AND p.purchase_type = 'on_demand'
-             AND p.valid_to_date IS NULL
-        WHERE v.status = 'running' AND p.id IS NULL
+             AND p.valid_to_date IS NULL AND p.valid_from_date <= DATE(v_hour)
+        WHERE v.status = 'running' AND (p_vm_id IS NULL OR v.id = p_vm_id) AND p.id IS NULL
     ) THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'PRICE_NOT_FOUND';
     END IF;
@@ -98,20 +97,19 @@ BEGIN
     SELECT v.project_id, v.id, 'vm', v_hour, 1, p.price_per_hour, p.price_per_hour
     FROM vms v
     JOIN servers s ON s.id = v.server_id
-    JOIN racks rk ON rk.id = s.fk_rack_id
+    JOIN racks rk ON rk.id = s.rack_id
     JOIN availability_zones z ON z.id = rk.availability_zone_id
     JOIN pricing p ON p.item_type = 'vm'
          AND p.flavor_id = v.flavor_id
          AND p.region_id = z.region_id
          AND p.purchase_type = 'on_demand'
-         AND p.valid_to_date IS NULL
-    WHERE v.status = 'running'
+         AND p.valid_to_date IS NULL AND p.valid_from_date <= DATE(v_hour)
+    WHERE v.status = 'running' AND (p_vm_id IS NULL OR v.id = p_vm_id)
       AND NOT EXISTS (
           SELECT 1 FROM usage_log u
           WHERE u.vm_id = v.id AND u.hour_start_at = v_hour
       );
 
-    COMMIT;
 END //
 
 
@@ -119,31 +117,34 @@ END //
 CREATE PROCEDURE generate_invoice(
     IN p_project_id INT,
     IN p_period_start DATE,
+    IN p_vm_id INT,
     OUT p_invoice_id INT
 )
 BEGIN
     DECLARE v_start DATE;
     DECLARE v_next DATE;
     DECLARE v_redemption_id INT;
+    DECLARE v_project_id INT;
     DECLARE v_coupon_percent INT DEFAULT 0;
     DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
 
     SET v_start = DATE_FORMAT(p_period_start, '%Y-%m-01');
     SET v_next = v_start + INTERVAL 1 MONTH;
-    START TRANSACTION;
 
-    IF NOT EXISTS (SELECT 1 FROM projects WHERE id = p_project_id) THEN
+    SELECT id INTO v_project_id FROM projects WHERE id = p_project_id FOR UPDATE;
+    IF v_project_id IS NULL THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'NOT_FOUND';
     END IF;
 
-    IF EXISTS (SELECT 1 FROM invoices
+    IF p_vm_id IS NULL AND EXISTS (SELECT 1 FROM invoices
                WHERE project_id = p_project_id AND period_start_date = v_start) THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'INVOICE_EXISTS';
     END IF;
 
     IF NOT EXISTS (SELECT 1 FROM usage_log
                    WHERE project_id = p_project_id AND invoice_id IS NULL
-                     AND hour_start_at >= v_start AND hour_start_at < v_next) THEN
+                     AND hour_start_at >= v_start AND hour_start_at < v_next
+                     AND (p_vm_id IS NULL OR vm_id = p_vm_id)) THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'NO_USAGE';
     END IF;
 
@@ -176,11 +177,12 @@ BEGIN
     JOIN vms v ON v.id = u.vm_id
     JOIN flavors f ON f.id = v.flavor_id
     JOIN servers s ON s.id = v.server_id
-    JOIN racks rk ON rk.id = s.fk_rack_id
+    JOIN racks rk ON rk.id = s.rack_id
     JOIN availability_zones z ON z.id = rk.availability_zone_id
     JOIN regions r ON r.id = z.region_id
     WHERE u.project_id = p_project_id AND u.invoice_id IS NULL
       AND u.hour_start_at >= v_start AND u.hour_start_at < v_next
+      AND (p_vm_id IS NULL OR u.vm_id = p_vm_id)
     GROUP BY u.vm_id, u.unit_price, v.name, f.name, r.id, r.name;
 
     -- a region without a tax rate must not be billed with 0 tax
@@ -197,12 +199,16 @@ BEGIN
     INSERT INTO invoices (project_id, period_start_date, period_end_date,
                           subtotal_amount, discount_amount, tax_amount, total_amount,
                           status, issued_at, due_date)
-    SELECT p_project_id, v_start, v_next - INTERVAL 1 DAY,
+    SELECT p_project_id, IF(p_vm_id IS NULL, v_start, NULL),
+           IF(p_vm_id IS NULL, v_next - INTERVAL 1 DAY, UTC_DATE()),
            SUM(gross_amount), SUM(discount_amount), SUM(tax_amount), SUM(line_amount),
-           'unpaid', UTC_TIMESTAMP(), UTC_DATE() + INTERVAL 15 DAY
+           IF(SUM(line_amount) = 0, 'paid', 'unpaid'),
+           UTC_TIMESTAMP(), UTC_DATE() + INTERVAL 15 DAY
     FROM tmp_items;
 
     SET p_invoice_id = LAST_INSERT_ID();
+    UPDATE invoices SET paid_at = UTC_TIMESTAMP()
+    WHERE id = p_invoice_id AND status = 'paid';
 
     INSERT INTO invoice_items (invoice_id, vm_id, description, quantity, unit_price,
                                gross_amount, discount_amount, tax_percent,
@@ -213,13 +219,13 @@ BEGIN
 
     UPDATE usage_log SET invoice_id = p_invoice_id
     WHERE project_id = p_project_id AND invoice_id IS NULL
-      AND hour_start_at >= v_start AND hour_start_at < v_next;
+      AND hour_start_at >= v_start AND hour_start_at < v_next
+                     AND (p_vm_id IS NULL OR vm_id = p_vm_id);
 
     UPDATE coupon_redemptions SET invoice_id = p_invoice_id
     WHERE id = v_redemption_id;
 
     DROP TEMPORARY TABLE tmp_items;
-    COMMIT;
 END //
 
 CREATE PROCEDURE generate_monthly_invoices(IN p_period_start DATE)
@@ -243,7 +249,7 @@ BEGIN
         IF v_project_id IS NULL THEN
             LEAVE project_loop;
         END IF;
-        CALL generate_invoice(v_project_id, v_start, v_invoice_id);
+        CALL generate_invoice(v_project_id, v_start, NULL, v_invoice_id);
     END LOOP;
 END //
 
@@ -256,16 +262,17 @@ CREATE PROCEDURE apply_coupon(
 )
 BEGIN
     DECLARE v_coupon_id INT;
+    DECLARE v_project_id INT;
     DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
-    START TRANSACTION;
 
-    IF NOT EXISTS (SELECT 1 FROM projects
-                   WHERE id = p_project_id AND user_id = p_user_id) THEN
+    SELECT id INTO v_project_id FROM projects
+    WHERE id = p_project_id AND user_id = p_user_id FOR UPDATE;
+    IF v_project_id IS NULL THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'PERMISSION_DENIED';
     END IF;
 
     -- FOR UPDATE stops two users taking the last use at the same time
-    SET v_coupon_id = (SELECT id FROM coupons WHERE code = p_code);
+    SELECT id INTO v_coupon_id FROM coupons WHERE code = UPPER(TRIM(p_code)) FOR UPDATE;
 
     IF v_coupon_id IS NULL THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'COUPON_NOT_FOUND';
@@ -285,10 +292,14 @@ BEGIN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'COUPON_LIMIT_REACHED';
     END IF;
 
+    IF EXISTS (SELECT 1 FROM coupon_redemptions
+               WHERE project_id = p_project_id AND invoice_id IS NULL) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'PROJECT_COUPON_PENDING';
+    END IF;
+
     INSERT INTO coupon_redemptions (coupon_id, user_id, project_id)
     VALUES (v_coupon_id, p_user_id, p_project_id);
 
-    COMMIT;
 END //
 
 -- till here
@@ -478,7 +489,7 @@ BEGIN
     SET v_hour = v_now - INTERVAL p_days DAY;
 
     WHILE v_hour < v_now DO
-        CALL record_usage_for_hour(v_hour);
+        CALL record_usage_for_hour(v_hour, NULL);
         SET v_hour = v_hour + INTERVAL 1 HOUR;
     END WHILE;
 END //
@@ -534,7 +545,10 @@ BEGIN
     INSERT IGNORE INTO coupons (code, discount_percent, expires_date, max_uses)
     VALUES ('WELCOME10', 10, '2027-12-31', 100),
            ('EXPIRED5',   5, '2026-01-01', 100),
-           ('ONCE50',    50, '2027-12-31', 1);
+           ('ONCE50',    50, '2027-12-31', 1),
+           ('ADMIN0',    25, '2027-12-31', 100),
+           ('ADMIN1',    50, '2027-12-31', 100),
+           ('ADMIN3',   100, '2027-12-31', 100);
 
     COMMIT;
 END //

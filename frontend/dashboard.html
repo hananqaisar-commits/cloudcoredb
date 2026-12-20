@@ -4,17 +4,18 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f6dfcf" />
+    <meta name="theme-color" content="#fcf3ef" />
     <meta name="description" content="CloudCoreDB infrastructure dashboard" />
     <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' http://127.0.0.1:8000; object-src 'none'; base-uri 'self'; form-action 'self'" />
     <title>CloudCoreDB · Infrastructure</title>
     <link rel="icon" type="image/png" href="./resources/logoCloud.png" />
     <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./dashboard.css" />
     <script type="module" src="./app.js"></script>
 </head>
 
-<body>
+<body class="dashboard">
     <svg class="icon-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <symbol id="icon-cloud" viewBox="0 0 24 24">
             <path d="M7.2 18.5h10.1a4.2 4.2 0 0 0 .6-8.3A6.2 6.2 0 0 0 6 8.8a4.9 4.9 0 0 0 1.2 9.7Z" />
@@ -47,9 +48,6 @@
         <symbol id="icon-chart" viewBox="0 0 24 24">
             <path d="M4 19V9h4v10H4Zm6 0V5h4v14h-4Zm6 0v-7h4v7h-4Z" />
             <path d="m4 6 5-3 4 3 6-4" />
-        </symbol>
-        <symbol id="icon-bell" viewBox="0 0 24 24">
-            <path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" />
         </symbol>
         <symbol id="icon-search" viewBox="0 0 24 24">
             <circle cx="10.8" cy="10.8" r="6.8" />
@@ -115,13 +113,7 @@
                 <button class="nav-tab" type="button" data-route="overview" data-infra-nav data-admin-only><svg class="icon">
                         <use href="#icon-pin" />
                     </svg><span>Infrastructure</span></button>
-                <button class="nav-tab" type="button" data-route="monitoring" data-admin-only><svg class="icon">
-                        <use href="#icon-chart" />
-                    </svg><span>Monitoring</span></button>
-                <button class="nav-tab" type="button" data-route="alerts" data-admin-only><svg class="icon">
-                        <use href="#icon-bell" />
-                    </svg><span>Alerts</span><span class="nav-count" hidden>—</span></button>
-                <button class="nav-tab" type="button" data-route="billing" data-admin-only><svg class="icon">
+                <button class="nav-tab" type="button" data-route="billing"><svg class="icon">
                         <use href="#icon-storage" />
                     </svg><span>Billing</span></button>
             </nav>
@@ -141,16 +133,6 @@
                             <use href="#icon-search" />
                         </svg></button>
                 </div>
-                <div class="popover-anchor" data-admin-only>
-                    <button class="icon-button notification-toggle" type="button" aria-label="Notifications"
-                        aria-expanded="false"><svg class="icon">
-                            <use href="#icon-bell" />
-                        </svg><span class="notification-dot" hidden></span></button>
-                    <div class="popover notification-popover" hidden>
-                        <div class="popover-heading"><strong>Notifications</strong></div>
-                        <p class="empty-alerts">Notifications are not connected yet.</p>
-                    </div>
-                </div>
                 <div class="popover-anchor profile-anchor">
                     <button class="profile-button" type="button" aria-label="Account menu" aria-expanded="false"><span
                             class="avatar">CC</span><span class="profile-label">Guest</span><svg
@@ -159,7 +141,7 @@
                         </svg></button>
                     <div class="popover profile-popover" hidden>
                         <div class="profile-summary"><span class="avatar">CC</span><span><strong>Guest</strong><small>Not signed in</small></span></div>
-                        <button class="popover-link" type="button" data-action="open-auth">Sign in / create account</button>
+                        <button class="popover-link" id="account-action" type="button" data-action="open-auth">Sign in / create account</button>
                         <button class="popover-link" type="button" data-route="identity" data-admin-only>Identity &amp; access</button>
                         <button class="popover-link" type="button" data-route="settings">Settings</button>
                         <a class="popover-link" href="./index.html">Back to CloudCoreDB home</a>
@@ -179,26 +161,23 @@
                             <use href="#icon-server" />
                         </svg><span>Virtual machines</span></button>
                     <p class="nav-group-label nav-group-spaced" data-admin-only>Infrastructure</p>
-                    <button class="side-link region-parent" type="button" data-route="overview" data-admin-only
-                        aria-expanded="true"><svg class="icon">
+                    <button class="side-link region-parent" type="button" data-admin-only
+                        aria-expanded="false" aria-controls="region-links"><svg class="icon">
                             <use href="#icon-pin" />
                         </svg><span>Infra regions</span><svg class="icon tiny chevron">
                             <use href="#icon-chevron" />
                         </svg></button>
-                    <div class="region-links" data-admin-only></div>
-                    <button class="side-link" type="button" data-route="monitoring" data-admin-only><svg class="icon">
-                            <use href="#icon-chart" />
-                        </svg><span>Monitoring</span></button>
-                    <button class="side-link" type="button" data-route="alerts" data-admin-only><svg class="icon">
-                            <use href="#icon-bell" />
-                        </svg><span>Alert system</span><span class="side-count">—</span></button>
+                    <div class="region-links" id="region-links" data-admin-only hidden></div>
+                    <button class="side-link" type="button" data-route="activity" data-admin-only>
+                        <svg class="icon"><use href="#icon-clock" /></svg><span>Recent activity</span>
+                    </button>
                     <button class="side-link" type="button" data-route="identity" data-admin-only><svg class="icon">
                             <use href="#icon-users" />
                         </svg><span>Identity &amp; access</span></button>
 
                     <div class="side-divider"></div>
                     <p class="nav-group-label" data-admin-only>Administration</p>
-                    <button class="side-link" type="button" data-route="billing" data-admin-only><svg class="icon">
+                    <button class="side-link" type="button" data-route="billing"><svg class="icon">
                             <use href="#icon-storage" />
                         </svg><span>Billing</span></button>
                     <button class="side-link" type="button" data-route="settings"><svg class="icon">
@@ -209,11 +188,7 @@
                         </svg><span>Help &amp; support</span></button>
                 </nav>
 
-                <div class="sidebar-footer">
-                    <span class="footer-status"><span class="status-orb neutral"></span></span>
-                    <span class="footer-copy"><strong>CloudCoreDB</strong><small>v1.0.0 · Status unavailable</small></span>
-                    <span class="footer-signal" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-                </div>
+                <div class="sidebar-leaves" aria-hidden="true"></div>
             </aside>
 
             <main class="main-content" id="main-content">
@@ -246,8 +221,7 @@
                                     <div class="metric-detail"><span class="metric-label" id="overview-compute-label">Virtual machines</span><strong
                                             class="metric-value" id="overview-server-count">—</strong><span class="metric-change" id="overview-compute-caption">Waiting for infrastructure data</span>
                                     </div>
-                                    <span class="metric-spark spark-blue"
-                                        aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+                                    <span class="metric-spark" aria-hidden="true"></span>
                                 </article>
                                 <article class="metric-card" data-admin-only>
                                     <span class="metric-icon"><svg class="icon">
@@ -256,8 +230,7 @@
                                     <div class="metric-detail"><span class="metric-label">Active regions</span><strong
                                             class="metric-value"><span id="overview-region-count">—</span> <small>/ <span id="overview-region-total">—</span></small></strong><span
                                             class="metric-change">From the infrastructure database</span></div>
-                                    <span class="metric-spark spark-mint"
-                                        aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+                                    <span class="metric-spark" aria-hidden="true"></span>
                                 </article>
                                 <article class="metric-card" data-admin-only>
                                     <span class="metric-icon"><svg class="icon">
@@ -266,18 +239,15 @@
                                             <div class="metric-detail"><span class="metric-label">Storage reserved</span><strong
                                             class="metric-value"><span id="overview-storage-used">—</span> <small>TB</small></strong><span
                                             class="metric-change">Reserved server disk capacity</span></div>
-                                    <span class="metric-spark spark-blue"
-                                        aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+                                    <span class="metric-spark" aria-hidden="true"></span>
                                 </article>
-                                <article class="metric-card" data-admin-only>
-                                    <span class="metric-icon"><svg class="icon">
-                                            <use href="#icon-users" />
-                                        </svg></span>
-                                    <div class="metric-detail"><span class="metric-label">Availability zones</span><strong
-                                            class="metric-value" id="overview-zone-count">—</strong><span
-                                            class="metric-change">Across configured regions</span></div>
-                                    <span class="metric-spark spark-mint"
-                                        aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+                                <article class="metric-card" data-user-only hidden>
+                                    <span class="metric-icon"><svg class="icon"><use href="#icon-folder" /></svg></span>
+                                    <div class="metric-detail"><span class="metric-label">Projects</span><strong class="metric-value" id="project-count">—</strong></div>
+                                </article>
+                                <article class="metric-card" data-user-only hidden>
+                                    <span class="metric-icon"><svg class="icon"><use href="#icon-storage" /></svg></span>
+                                    <div class="metric-detail"><span class="metric-label">VM disk space</span><strong class="metric-value"><span id="vm-disk-total">—</span> GB</strong></div>
                                 </article>
                             </div>
 
@@ -288,46 +258,37 @@
                                                     <use href="#icon-chart" />
                                                 </svg></span>
                                             <div>
-                                                <h2 id="utilization-heading">Reserved capacity</h2>
-                                                <p>Reservations across all regions</p>
+                                                <h2 id="utilization-heading">Resource usage</h2>
                                             </div>
                                         </div>
-                                        <label class="sr-only" for="time-range">Usage time range</label>
-                                        <select class="control-select range-select" id="time-range">
-                                            <option value="24h">Last 24 hours</option>
-                                            <option value="7d">Last 7 days</option>
-                                            <option value="30d">Last 30 days</option>
+                                        <label class="sr-only" for="usage-unit">Resource usage units</label>
+                                        <select class="control-select" id="usage-unit">
+                                            <option value="percent">Percentage</option>
+                                            <option value="amount">Reserved totals</option>
                                         </select>
                                     </div>
                                     <div class="utilization-list">
                                         <div class="utilization-row" data-usage="cpu">
-                                            <div class="utilization-label"><span>CPU reserved</span><strong id="overview-cpu-value">—</strong>
+                                            <div class="utilization-label"><span>CPU</span><strong id="overview-cpu-value">—</strong>
                                             </div>
                                             <div class="progress-track"><span class="progress-fill" id="overview-cpu-bar"
                                                     style="--value:0%"></span></div>
                                             <div class="utilization-foot"><span>Reserved</span><span id="overview-cpu-total">Waiting for data</span></div>
                                         </div>
                                         <div class="utilization-row" data-usage="memory">
-                                            <div class="utilization-label"><span>Memory reserved</span><strong id="overview-memory-value">—</strong>
+                                            <div class="utilization-label"><span>Memory</span><strong id="overview-memory-value">—</strong>
                                             </div>
                                             <div class="progress-track"><span class="progress-fill" id="overview-memory-bar"
                                                     style="--value:0%"></span></div>
                                             <div class="utilization-foot"><span>Reserved</span><span id="overview-memory-total">Waiting for data</span></div>
                                         </div>
                                         <div class="utilization-row" data-usage="storage">
-                                            <div class="utilization-label"><span>Storage
-                                            usage</span><strong id="overview-storage-value">—</strong></div>
+                                            <div class="utilization-label"><span>Storage</span><strong id="overview-storage-value">—</strong></div>
                                             <div class="progress-track"><span class="progress-fill warning-fill" id="overview-storage-bar"
                                                     style="--value:0%"></span></div>
                                             <div class="utilization-foot"><span>Reserved</span><span id="overview-storage-total">Waiting for data</span></div>
                                         </div>
                                     </div>
-                                    <div class="chart-footer"><span><span class="legend-dot blue"></span>Current
-                                            usage</span><span><span class="legend-dot pale"></span>Available
-                                            capacity</span><button class="text-button" type="button"
-                                            data-route="monitoring">Open monitoring <svg class="icon tiny">
-                                                <use href="#icon-arrow" />
-                                            </svg></button></div>
                                 </section>
 
                                 <section class="surface quick-panel" aria-labelledby="quick-heading">
@@ -338,7 +299,6 @@
                                                 </svg></span>
                                             <div>
                                                 <h2 id="quick-heading">Quick actions</h2>
-                                                <p>Common infrastructure tasks</p>
                                             </div>
                                         </div>
                                     </div>
@@ -359,6 +319,9 @@
                                                 class="quick-icon"><svg class="icon">
                                                     <use href="#icon-shield" />
                                                 </svg></span><span>Users &amp; roles</span></button>
+                                        <button class="quick-action" type="button" data-route="vms" data-user-only hidden>
+                                            <span class="quick-icon"><svg class="icon"><use href="#icon-server" /></svg></span>View machines
+                                        </button>
                                     </div>
                                 </section>
                             </div>
@@ -384,12 +347,12 @@
                                             <tr>
                                                 <th scope="col">Time</th>
                                                 <th scope="col">Event</th>
-                                                <th scope="col">Region</th>
+                                                <th scope="col">Current region</th>
                                                 <th scope="col">Status</th>
                                             </tr>
                                         </thead>
                                         <tbody id="activity-rows">
-                                            <tr><td colspan="4">No activity data is available yet.</td></tr>
+                                            <tr><td colspan="4">Loading activity…</td></tr>
                                         </tbody>
                                     </table>
                                     <p class="empty-search" hidden>No activity matches your search.</p>
@@ -398,7 +361,7 @@
                         </div>
 
                         <aside class="overview-aside" aria-label="Infrastructure summary">
-                            <section class="brand-panel">
+                            <section class="brand-panel" data-admin-only>
                                 <div class="brand-art" aria-hidden="true">
                                     <span class="art-orbit orbit-one"></span><span class="art-orbit orbit-two"></span>
                                     <img class="cloud-art" src="./resources/logoCloud.png" alt="" />
@@ -413,35 +376,6 @@
                                             <use href="#icon-arrow" />
                                         </svg></button>
                                 </div>
-                            </section>
-
-                            <section class="surface health-panel" aria-labelledby="health-heading" data-admin-only>
-                                <div class="panel-heading health-heading">
-                                    <div class="panel-title-wrap"><span class="status-orb small-orb neutral"></span>
-                                        <div>
-                                            <h2 id="health-heading">Infrastructure status</h2>
-                                            <p>No status history is connected yet.</p>
-                                        </div>
-                                    </div><button class="icon-button mini-button" type="button" data-route="alerts"
-                                        aria-label="Open alerts"><svg class="icon">
-                                            <use href="#icon-arrow" />
-                                        </svg></button>
-                                </div>
-                                <div class="health-body">
-                                <div class="health-chart" role="img" aria-label="No infrastructure health data available">
-                                        <div class="health-chart-inner"><strong id="health-percent">—</strong><span id="health-label">No data</span></div>
-                                    </div>
-                                    <div class="health-legend">
-                                        <div><span
-                                                class="legend-dot blue"></span><span>Healthy<strong id="healthy-region-count">—</strong></span>
-                                        </div>
-                                        <div><span class="legend-dot gray"></span><span>Needs
-                                                attention<strong id="attention-region-count">—</strong></span></div>
-                                        <div><span class="legend-dot pale"></span><span>Unknown<strong id="unknown-region-count">—</strong></span></div>
-                                    </div>
-                                </div>
-                                <div class="health-summary"><span><span class="status-dot neutral" id="health-summary-dot"></span><span id="health-summary-text">No infrastructure health data</span></span><button class="text-button" type="button"
-                                        data-route="alerts">Review alerts</button></div>
                             </section>
 
                             <section class="surface region-summary-panel" aria-labelledby="regions-heading" data-admin-only>
@@ -459,7 +393,14 @@
                                         </svg></button>
                                 </div>
                                 <div class="region-summary-list" id="region-summary-list"></div>
-                                <p class="empty-alerts" id="region-summary-empty">No regions are available yet.</p>
+                                <p class="empty-data" id="region-summary-empty">No regions are available yet.</p>
+                            </section>
+                            <section class="surface region-summary-panel" aria-labelledby="volume-summary-heading" data-admin-only>
+                                <div class="panel-heading region-summary-heading">
+                                    <div class="panel-title-wrap"><span class="panel-icon"><svg class="icon"><use href="#icon-storage" /></svg></span><div><h2 id="volume-summary-heading">Storage volumes</h2><p id="volume-summary-caption">Volumes in your projects</p></div></div>
+                                </div>
+                                <div class="region-summary-list" id="volume-summary-list"></div>
+                                <p class="empty-data" id="volume-summary-empty">No storage volumes are available.</p>
                             </section>
                         </aside>
                     </div>
@@ -477,7 +418,7 @@
                     </section>
                 </section>
 
-                <section class="view-panel secondary-view simple-view billing-view" data-view="billing" data-admin-only hidden>
+                <section class="view-panel secondary-view simple-view billing-view" data-view="billing" hidden>
                     <section class="surface simple-hero">
                         <span class="metric-icon"><svg class="icon"><use href="#icon-storage" /></svg></span>
                         <div><h2>Billing operations</h2><p>Pricing, usage invoices, coupons, and payment methods.</p></div>
@@ -486,12 +427,12 @@
 
                     <div class="metric-grid billing-metrics" aria-label="Billing summary">
                         <article class="metric-card"><span class="metric-icon"><svg class="icon"><use href="#icon-clock" /></svg></span><div class="metric-detail"><span class="metric-label">Invoices</span><strong class="metric-value" id="billing-invoice-count">—</strong><span class="metric-change">Recorded in the database</span></div></article>
-                        <article class="metric-card"><span class="metric-icon"><svg class="icon"><use href="#icon-bell" /></svg></span><div class="metric-detail"><span class="metric-label">Outstanding</span><strong class="metric-value" id="billing-outstanding">—</strong><span class="metric-change">Unpaid or overdue</span></div></article>
+                        <article class="metric-card"><span class="metric-icon"><svg class="icon"><use href="#icon-storage" /></svg></span><div class="metric-detail"><span class="metric-label">Outstanding</span><strong class="metric-value" id="billing-outstanding">—</strong><span class="metric-change">Unpaid or overdue</span></div></article>
                         <article class="metric-card"><span class="metric-icon"><svg class="icon"><use href="#icon-chart" /></svg></span><div class="metric-detail"><span class="metric-label">Paid</span><strong class="metric-value" id="billing-paid-total">—</strong><span class="metric-change">Paid invoice total</span></div></article>
                     </div>
 
                     <div class="billing-form-grid">
-                        <section class="surface billing-form-panel">
+                        <section class="surface billing-form-panel" data-admin-only>
                             <div class="panel-heading"><div><h2>Set resource price</h2><p>Saved through your <code>set_price</code> procedure.</p></div></div>
                             <form id="billing-price-form">
                                 <label class="field-label" for="billing-item-type">Resource type</label>
@@ -514,7 +455,7 @@
                             </form>
                         </section>
 
-                        <section class="surface billing-form-panel">
+                        <section class="surface billing-form-panel" data-admin-only>
                             <div class="panel-heading"><div><h2>Create coupon</h2><p>Saved through your <code>create_coupon</code> procedure.</p></div></div>
                             <form id="billing-coupon-form">
                                 <label class="field-label" for="billing-coupon-code">Coupon code</label>
@@ -529,7 +470,7 @@
                             </form>
                         </section>
 
-                        <section class="surface billing-form-panel">
+                        <section class="surface billing-form-panel" data-admin-only>
                             <div class="panel-heading"><div><h2>Generate invoice</h2><p>Uses your <code>generate_invoice</code> procedure.</p></div></div>
                             <form id="billing-invoice-form">
                                 <label class="field-label" for="billing-project">Project</label>
@@ -577,7 +518,7 @@
                     </div>
 
                     <section class="surface activity-panel">
-                        <div class="panel-heading"><div class="panel-title-wrap"><span class="panel-icon"><svg class="icon"><use href="#icon-clock" /></svg></span><div><h2>Invoices</h2><p>Invoices from all projects</p></div></div></div>
+                        <div class="panel-heading"><div class="panel-title-wrap"><span class="panel-icon"><svg class="icon"><use href="#icon-clock" /></svg></span><div><h2>Invoices</h2><p>VM allocation and monthly invoices</p></div></div></div>
                         <div class="activity-table-wrap"><table class="activity-table"><thead><tr><th scope="col">Invoice</th><th scope="col">Project</th><th scope="col">Period</th><th scope="col">Total</th><th scope="col">Status</th></tr></thead><tbody id="billing-invoice-rows"><tr><td colspan="5">Loading invoices…</td></tr></tbody></table></div>
                     </section>
 
@@ -587,8 +528,8 @@
                     </section>
 
                     <div class="billing-table-grid">
-                        <section class="surface activity-panel">
-                            <div class="panel-heading"><div class="panel-title-wrap"><span class="panel-icon"><svg class="icon"><use href="#icon-bell" /></svg></span><div><h2>Coupons</h2><p>Coupon status and usage limit</p></div></div></div>
+                        <section class="surface activity-panel" data-admin-only>
+                            <div class="panel-heading"><div class="panel-title-wrap"><span class="panel-icon"><svg class="icon"><use href="#icon-storage" /></svg></span><div><h2>Coupons</h2><p>Coupon status and usage limit</p></div></div></div>
                             <div class="activity-table-wrap"><table class="activity-table"><thead><tr><th scope="col">Code</th><th scope="col">Discount</th><th scope="col">Expires</th><th scope="col">Uses</th></tr></thead><tbody id="billing-coupon-rows"><tr><td colspan="4">Loading coupons…</td></tr></tbody></table></div>
                         </section>
                         <section class="surface activity-panel">
@@ -631,10 +572,7 @@
                                         <h2>Regional utilization</h2>
                                 <p id="region-util-copy">Waiting for region data</p>
                                     </div>
-                                </div><button class="text-button" type="button" data-route="monitoring">View monitoring
-                                    <svg class="icon tiny">
-                                        <use href="#icon-arrow" />
-                                    </svg></button>
+                                </div>
                             </div>
                             <div class="utilization-list">
                                 <div class="utilization-row">
@@ -727,132 +665,6 @@
                     </section>
                 </section>
 
-                <section class="view-panel secondary-view" data-view="monitoring" data-admin-only hidden>
-                    <div class="monitoring-banner"><span class="monitoring-banner-icon"><svg class="icon">
-                                <use href="#icon-chart" />
-                            </svg></span>
-                        <div><strong>Reserved server capacity</strong>
-                            <p>Values come from capacity reserved on registered servers.</p>
-                        </div><span class="live-indicator is-neutral" id="monitoring-data-status"><span class="status-dot neutral"></span>Waiting for data</span>
-                    </div>
-                    <div class="metric-grid region-metrics">
-                        <article class="metric-card"><span class="metric-icon"><svg class="icon">
-                                    <use href="#icon-server" />
-                                </svg></span>
-                            <div class="metric-detail"><span class="metric-label">CPU reserved</span><strong
-                                    class="metric-value" id="monitoring-cpu-value">—</strong><span class="metric-caption">From registered compute servers</span></div>
-                        </article>
-                        <article class="metric-card"><span class="metric-icon"><svg class="icon">
-                                    <use href="#icon-storage" />
-                                </svg></span>
-                            <div class="metric-detail"><span class="metric-label">Memory reserved</span><strong
-                                    class="metric-value"><span id="monitoring-memory-value">—</span> <small>GB</small></strong><span class="metric-caption" id="monitoring-memory-caption">Waiting for data</span></div>
-                        </article>
-                        <article class="metric-card"><span class="metric-icon"><svg class="icon">
-                                    <use href="#icon-cloud" />
-                                </svg></span>
-                            <div class="metric-detail"><span class="metric-label">Service uptime</span><strong
-                                    class="metric-value">—</strong><span class="metric-caption">Uptime data is not available</span></div>
-                        </article>
-                    </div>
-                    <div class="section-grid monitoring-grid">
-                        <section class="surface utilization-panel monitoring-chart">
-                            <div class="panel-heading">
-                                <div class="panel-title-wrap"><span class="panel-icon"><svg class="icon">
-                                            <use href="#icon-chart" />
-                                        </svg></span>
-                                    <div>
-                                        <h2>Reserved capacity</h2>
-                                        <p>Allocated resources across compute servers</p>
-                                    </div>
-                                </div><label class="sr-only" for="monitoring-range">Monitoring time range</label><select
-                                    class="control-select range-select" id="monitoring-range">
-                                    <option value="24h">Last 24 hours</option>
-                                    <option value="7d">Last 7 days</option>
-                                    <option value="30d">Last 30 days</option>
-                                </select>
-                            </div>
-                            <div class="utilization-list">
-                                <div class="utilization-row" data-usage="cpu">
-                                    <div class="utilization-label"><span>CPU reserved</span><strong id="monitoring-cpu-chart-value">—</strong></div>
-                                    <div class="progress-track"><span class="progress-fill" id="monitoring-cpu-bar" style="--value:0%"></span>
-                                    </div>
-                                    <div class="utilization-foot"><span>Reserved</span><span id="monitoring-cpu-total">Waiting for data</span></div>
-                                </div>
-                                <div class="utilization-row" data-usage="memory">
-                                    <div class="utilization-label"><span>Memory reserved</span><strong id="monitoring-memory-chart-value">—</strong></div>
-                                    <div class="progress-track"><span class="progress-fill" id="monitoring-memory-bar" style="--value:0%"></span>
-                                    </div>
-                                    <div class="utilization-foot"><span>Reserved</span><span id="monitoring-memory-total">Waiting for data</span></div>
-                                </div>
-                                <div class="utilization-row" data-usage="storage">
-                                    <div class="utilization-label"><span>Storage reserved</span><strong id="monitoring-storage-value">—</strong></div>
-                                    <div class="progress-track"><span class="progress-fill warning-fill" id="monitoring-storage-bar"
-                                            style="--value:0%"></span></div>
-                                    <div class="utilization-foot"><span>Reserved</span><span id="monitoring-storage-total">Waiting for data</span></div>
-                                </div>
-                            </div>
-                            <div class="chart-footer"><span><span class="legend-dot blue"></span>Current
-                                    usage</span><span>Based on current server capacity</span></div>
-                        </section>
-                        <section class="surface service-panel">
-                            <div class="panel-heading">
-                                <div class="panel-title-wrap"><span class="status-orb small-orb neutral"></span>
-                                    <div>
-                                        <h2>Service health</h2>
-                                        <p>Availability by service</p>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="service-list"><p class="empty-alerts">Service health data is not available yet.</p></div>
-                        </section>
-                    </div>
-                </section>
-
-                <section class="view-panel secondary-view" data-view="alerts" data-admin-only hidden>
-                    <div class="alert-summary-row">
-                        <article class="alert-summary surface"><span class="alert-summary-icon warning-tone"><svg
-                                    class="icon">
-                                    <use href="#icon-bell" />
-                                </svg></span>
-                            <div><strong id="open-alert-count">—</strong><span>Open alerts</span></div>
-                        </article>
-                        <article class="alert-summary surface"><span class="alert-summary-icon"><svg class="icon">
-                                    <use href="#icon-shield" />
-                                </svg></span>
-                            <div><strong id="alert-healthy-regions">—</strong><span>Regions healthy</span></div>
-                        </article>
-                        <article class="alert-summary surface"><span class="alert-summary-icon mint-tone"><svg
-                                    class="icon">
-                                    <use href="#icon-check" />
-                                </svg></span>
-                            <div><strong>—</strong><span>Resolved today</span></div>
-                        </article>
-                    </div>
-                    <section class="surface alerts-panel">
-                        <div class="panel-heading">
-                            <div class="panel-title-wrap"><span class="panel-icon"><svg class="icon">
-                                        <use href="#icon-bell" />
-                                    </svg></span>
-                                <div>
-                                    <h2>Alert system</h2>
-                                    <p>Review infrastructure events and take action</p>
-                                </div>
-                            </div>
-                            <div class="heading-actions"><label class="sr-only" for="alert-filter">Filter
-                                    alerts</label><select class="control-select" id="alert-filter">
-                                    <option value="all">All alerts</option>
-                                    <option value="open">Open only</option>
-                                    <option value="resolved">Resolved</option>
-                                </select><button class="secondary-button small-secondary mark-resolved"
-                                    type="button">Resolve all</button></div>
-                        </div>
-                        <div class="alert-list" id="alert-list">
-                        </div>
-                        <p class="empty-alerts" id="alert-empty">No alert data is available yet.</p>
-                    </section>
-                </section>
-
                 <section class="view-panel secondary-view" data-view="activity" data-admin-only hidden>
                     <section class="surface activity-panel full-activity-panel">
                         <div class="panel-heading">
@@ -861,9 +673,9 @@
                                     </svg></span>
                                 <div>
                                     <h2>Activity log</h2>
-                                    <p>Recent changes across your infrastructure</p>
+                                    <p>Virtual machine events, newest first</p>
                                 </div>
-                            </div><span class="live-indicator is-neutral"><span class="status-dot neutral"></span>Activity data unavailable</span>
+                            </div><button type="button" class="secondary-button" data-action="refresh-activity">Refresh</button>
                         </div>
                         <div class="activity-table-wrap">
                             <table class="activity-table">
@@ -871,25 +683,30 @@
                                     <tr>
                                         <th scope="col">Time</th>
                                         <th scope="col">Event</th>
-                                        <th scope="col">Region</th>
+                                        <th scope="col">Current region</th>
                                         <th scope="col">Status</th>
                                     </tr>
                                 </thead>
-                                <tbody><tr><td colspan="4">No activity data is available yet.</td></tr></tbody>
+                                <tbody id="all-activity-rows"></tbody>
                             </table>
+                            <p class="empty-search" hidden>No activity matches your search.</p>
                         </div>
                     </section>
                 </section>
 
                 <section class="view-panel secondary-view simple-view" data-view="identity" data-admin-only hidden>
-                    <section class="surface simple-hero"><span class="metric-icon"><svg class="icon">
-                                <use href="#icon-shield" />
-                            </svg></span>
-                        <div>
-                            <h2>Users &amp; roles</h2>
-                            <p>Review workspace users, update profiles, and assign roles.</p>
-                        </div>
-                    </section>
+                    <details class="surface member-panel iam-create">
+                        <summary>Create user</summary>
+                        <form class="action-form iam-create-form" id="iam-create-form">
+                            <label class="field-label" for="iam-create-first">First name</label><input class="text-input" id="iam-create-first" required maxlength="26" />
+                            <label class="field-label" for="iam-create-last">Last name</label><input class="text-input" id="iam-create-last" required maxlength="26" />
+                            <label class="field-label" for="iam-create-username">Username</label><input class="text-input" id="iam-create-username" required maxlength="40" />
+                            <label class="field-label" for="iam-create-email">Email</label><input class="text-input" id="iam-create-email" type="email" required maxlength="34" />
+                            <label class="field-label" for="iam-create-age">Age</label><input class="text-input" id="iam-create-age" type="number" min="1" max="120" required />
+                            <label class="field-label" for="iam-create-password">Temporary password</label><input class="text-input" id="iam-create-password" type="password" minlength="8" required />
+                            <button class="primary-button" type="submit">Create user</button>
+                        </form>
+                    </details>
                     <div class="metric-grid region-metrics">
                         <article class="metric-card"><span class="metric-icon"><svg class="icon">
                                     <use href="#icon-users" />
@@ -966,10 +783,6 @@
                                         extra verification step at sign in.</small></span><button
                                     class="toggle-switch" type="button" role="switch" aria-checked="false"
                                     aria-label="Toggle multi-factor authentication"><span></span></button></div>
-                            <div class="setting-row"><span><strong>Session notifications</strong><small>Get notified
-                                        when a new session starts.</small></span><button class="toggle-switch"
-                                    type="button" role="switch" aria-checked="false"
-                                    aria-label="Toggle session notifications"><span></span></button></div>
                         </section>
                     </div>
                 </section>
@@ -989,12 +802,6 @@
                                     <use href="#icon-grid" />
                                 </svg></span><strong>Read the docs</strong><span>Setup guides and platform
                                 reference.</span><svg class="icon tiny">
-                                <use href="#icon-arrow" />
-                            </svg></button><button class="surface support-card" type="button" data-route="alerts" data-admin-only><span
-                                class="metric-icon"><svg class="icon">
-                                    <use href="#icon-bell" />
-                                </svg></span><strong>Service status</strong><span>See current health across
-                                regions.</span><svg class="icon tiny">
                                 <use href="#icon-arrow" />
                             </svg></button><button class="surface support-card" type="button"
                             data-action="contact-support"><span class="metric-icon"><svg class="icon">
@@ -1020,6 +827,7 @@
         <h2 id="dialog-title">Request a virtual machine</h2>
         <p class="dialog-copy" id="dialog-copy">Choose a name and region for your new instance.</p>
         <form class="action-form" id="action-form">
+            <div class="action-form-fields">
             <label class="field-label" for="action-name">Name</label>
             <input class="text-input" id="action-name" name="name" maxlength="50" required
                 placeholder="Enter a name" />
@@ -1048,9 +856,15 @@
                     </select>
                     <button class="secondary-button" type="button" id="create-project-button">Create project</button>
                 </div>
-                <p class="empty-alerts" id="vm-resource-empty" hidden>No active projects, flavors, or OS images are available for your account.</p>
+                <div id="vm-checkout">
+                    <p class="field-label" id="vm-hourly-price" aria-live="polite">Select a region and compute size to see the rate.</p>
+                    <label class="field-label" for="vm-coupon-code">Coupon code (optional)</label>
+                    <input class="text-input" id="vm-coupon-code" maxlength="30" autocomplete="off" />
+                </div>
+                <p class="empty-data" id="vm-resource-empty" hidden>No active projects, flavors, or OS images are available for your account.</p>
             </div>
-            <button class="primary-button dialog-submit" type="submit" id="dialog-submit">Send request <svg class="icon">
+            </div>
+            <button class="primary-button dialog-submit" type="submit" id="dialog-submit">Create VM <svg class="icon">
                     <use href="#icon-arrow" />
                 </svg></button>
         </form>
@@ -1070,6 +884,8 @@
             <input class="text-input" id="edit-middle-name" name="middle_name" maxlength="26" />
             <label class="field-label" for="edit-last-name">Last name</label>
             <input class="text-input" id="edit-last-name" name="last_name" maxlength="26" required />
+            <label class="field-label" for="edit-user-password">Set new password (optional)</label>
+            <input class="text-input" id="edit-user-password" type="password" minlength="8" autocomplete="new-password" />
             <button class="primary-button dialog-submit" type="submit">Save user</button>
         </form>
     </dialog>

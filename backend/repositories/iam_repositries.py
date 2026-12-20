@@ -208,6 +208,22 @@ def change_password_by_id(user_id, hashed_password):
             cursor.close()
         connection.close()
 
+def delete_user(user_id):
+    connection=get_connection()
+    cursor=None
+    try:
+        cursor=connection.cursor()
+        cursor.callproc("sp_delete_user", (user_id,))
+        connection.commit()
+        return True
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        if cursor:
+            cursor.close()
+        connection.close()
+
 def change_password_by_email(email, hashed_password):
     connection=get_connection()
     cursor=None

@@ -8,7 +8,7 @@ def get_billing_dashboard(user_id, is_admin=False):
         cursor = connection.cursor(dictionary=True)
 
         invoice_sql = """SELECT i.id, i.project_id, p.user_id, p.name AS project_name,
-                      i.period_start_date, i.period_end_date, i.total_amount,
+                      i.period_start_date, i.period_end_date, i.total_amount, i.discount_amount,
                       i.status, i.issued_at, i.due_date
                FROM invoices i
                JOIN projects p ON p.id = i.project_id
@@ -173,9 +173,9 @@ def create_invoice(project_id, period_start):
     cursor = None
     try:
         cursor = connection.cursor()
-        result = cursor.callproc("generate_invoice", (project_id, period_start, 0))
+        result = cursor.callproc("generate_invoice", (project_id, period_start, None, 0))
         connection.commit()
-        return result[2]
+        return result[3]
     except Exception:
         connection.rollback()
         raise

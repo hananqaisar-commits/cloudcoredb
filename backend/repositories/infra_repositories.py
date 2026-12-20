@@ -16,6 +16,22 @@ def count_servers():
             cursor.close()
         connection.close()
 
+def get_region_capacity():
+    connection = get_connection()
+    cursor = None
+    try:
+        cursor = connection.cursor(dictionary=True)
+        cursor.callproc("sp_get_region_capacity")
+        for result in cursor.stored_results():
+            rows = result.fetchall()
+            result.close()
+            return rows
+        return []
+    finally:
+        if cursor:
+            cursor.close()
+        connection.close()
+
 def get_regions():
     connection=get_connection()
     cursor=None
@@ -65,11 +81,11 @@ def get_servers(rack_id=None):
         cursor=connection.cursor(dictionary=True)
         if rack_id is None:
             cursor.execute(
-                "SELECT id, fk_rack_id, hostname, total_cpu, total_ram_gb, total_disk_gb, used_cpu, used_ram_gb, used_disk_gb, status, created_at, updated_at FROM servers ORDER BY id"
+                "SELECT id, rack_id AS fk_rack_id, hostname, total_cpu, total_ram_gb, total_disk_gb, used_cpu, used_ram_gb, used_disk_gb, status, created_at, updated_at FROM servers ORDER BY id"
             )
         else:
             cursor.execute(
-                "SELECT id, fk_rack_id, hostname, total_cpu, total_ram_gb, total_disk_gb, used_cpu, used_ram_gb, used_disk_gb, status, created_at, updated_at FROM servers WHERE fk_rack_id = %s ORDER BY id",
+                "SELECT id, rack_id AS fk_rack_id, hostname, total_cpu, total_ram_gb, total_disk_gb, used_cpu, used_ram_gb, used_disk_gb, status, created_at, updated_at FROM servers WHERE rack_id = %s ORDER BY id",
                 (rack_id,)
             )
         return cursor.fetchall()

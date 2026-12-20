@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends
-from backend.core.security import get_current_user
+from backend.core.security import get_current_user, require_admin
 
 from backend.api.v1.resource_schema import allocateVm, createProject, updateVm
 from backend.services.resource_services import (
@@ -10,6 +10,7 @@ from backend.services.resource_services import (
     update_virtual_machine,
     vm_options
 )
+from backend.repositories.resource_repositories import get_all_volumes, get_recent_activity
 
 
 resource_router = APIRouter(
@@ -34,10 +35,19 @@ def virtual_machines(current_user=Depends(get_current_user)):
     return list_vms(current_user["user_id"])
 
 
+@resource_router.get("/activity")
+def recent_activity(current_user=Depends(require_admin)):
+    return get_recent_activity()
+
+
+@resource_router.get("/volumes")
+def volumes(current_user=Depends(get_current_user)):
+    return get_all_volumes(current_user["user_id"])
+
+
 @resource_router.post("/vms", status_code=201)
 def create_virtual_machine(data: allocateVm, current_user=Depends(get_current_user)):
-    allocate_virtual_machine(data.model_copy(update={"user_id": current_user["user_id"]}))
-    return {"message": "Virtual machine allocated"}
+    return allocate_virtual_machine(data.model_copy(update={"user_id": current_user["user_id"]}))
 
 
 @resource_router.put("/vms/{vm_id}")

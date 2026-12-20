@@ -6,6 +6,8 @@ drop procedure if exists suspend_project_vms;
 drop procedure if exists resume_project_vms;
 drop procedure if exists terminate_project_vms;
 
+-- Existing deployed infrastructure schema names this column rack_id.
+
 delimiter //
 
 create procedure allocate_vm(
@@ -14,7 +16,8 @@ create procedure allocate_vm(
     in p_name varchar(50),
     in p_flavor_id int,
     in p_image_id int,
-    in p_region_id int
+    in p_region_id int,
+    out p_vm_id int
 )
 begin
     declare v_cpu int default null;
@@ -27,14 +30,13 @@ begin
     declare v_used_ram_gb int default 0;
     declare v_used_disk_gb int default 0;
     declare v_is_admin bool default false;
+    declare v_project_id int default null;
     declare exit handler for sqlexception
     begin
         rollback;
         resignal;
     end;
     declare continue handler for not found set v_server_id = null;
-
-    start transaction;
 
     set v_is_admin = exists (
         select 1
@@ -44,7 +46,9 @@ begin
           and lower(r.role_name) in ('admin', 'administrator')
     );
 
-    if not exists (select 1 from projects where id = p_project_id)
+    select id into v_project_id from projects where id = p_project_id for update;
+
+    if v_project_id is null
        or (v_is_admin = false and not exists (
            select 1 from projects where id = p_project_id and user_id = p_user_id
        )) then
@@ -96,7 +100,7 @@ begin
 
     select s.id into v_server_id
     from servers s
-    join racks rk on rk.id = s.fk_rack_id
+    join racks rk on rk.id = s.rack_id
     join availability_zones z on z.id = rk.availability_zone_id
     where z.region_id = p_region_id
       and z.status = 'active'
@@ -117,10 +121,11 @@ begin
     insert into vms (project_id, name, flavor_id, image_id, server_id, status)
     values (p_project_id, trim(p_name), p_flavor_id, p_image_id, v_server_id, 'running');
 
-    insert into vm_event_logs (vm_id, event_type, old_status, new_status, details)
-    values (last_insert_id(), 'allocated', null, 'running', 'vm allocated');
+    set p_vm_id = last_insert_id();
 
-    commit;
+    insert into vm_event_logs (vm_id, event_type, old_status, new_status, details)
+    values (p_vm_id, 'allocated', null, 'running', 'vm allocated');
+
 end //
 
 create procedure update_vm(
@@ -228,7 +233,7 @@ begin
 
     select s.id into v_server_id
     from servers s
-    join racks rk on rk.id = s.fk_rack_id
+    join racks rk on rk.id = s.rack_id
     join availability_zones z on z.id = rk.availability_zone_id
     where z.region_id = p_region_id
       and z.status = 'active'
@@ -327,7 +332,7 @@ begin
     join flavors f on f.id = v.flavor_id
     join images i on i.id = v.image_id
     join servers s on s.id = v.server_id
-    join racks rk on rk.id = s.fk_rack_id
+    join racks rk on rk.id = s.rack_id
     join availability_zones z on z.id = rk.availability_zone_id
     join regions r on r.id = z.region_id
     where v.status not in ('terminated', 'evicted')

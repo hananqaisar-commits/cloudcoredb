@@ -8,6 +8,7 @@ class allocateVm(BaseModel):
     flavor_id: int = Field(gt=0)
     image_id: int = Field(gt=0)
     region_id: int = Field(gt=0)
+    coupon_code: str | None = Field(default=None, max_length=30)
 
 
 class updateVm(BaseModel):

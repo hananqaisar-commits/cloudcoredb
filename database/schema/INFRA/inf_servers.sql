@@ -1,6 +1,6 @@
 CREATE TABLE servers (
     id int AUTO_INCREMENT,
-    fk_rack_id int NOT NULL,
+    rack_id int NOT NULL,
     hostname VARCHAR(50) NOT NULL,
     total_cpu int NOT NULL,
     total_ram_gb int NOT NULL,
@@ -12,7 +12,7 @@ CREATE TABLE servers (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT pk_servers PRIMARY KEY (id),
-    CONSTRAINT fk_servers_rack_id FOREIGN KEY (fk_rack_id) REFERENCES racks (id) ON DELETE RESTRICT,
+    CONSTRAINT fk_servers_rack_id FOREIGN KEY (rack_id) REFERENCES racks (id) ON DELETE RESTRICT,
     CONSTRAINT uq_servers_hostname UNIQUE (hostname),
     CONSTRAINT ck_servers_total_cpu CHECK (total_cpu > 0),
     CONSTRAINT ck_servers_total_ram_gb CHECK (total_ram_gb > 0),
@@ -30,6 +30,6 @@ CREATE TABLE servers (
         AND used_disk_gb <= total_disk_gb
     ),
     CONSTRAINT ck_servers_status CHECK (status IN ('active', 'maintenance', 'offline')),
-    INDEX ix_servers_rack_id (fk_rack_id),
+    INDEX ix_servers_rack_id (rack_id),
     INDEX ix_servers_status (status)
 );

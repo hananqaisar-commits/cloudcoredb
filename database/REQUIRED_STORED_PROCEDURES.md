@@ -10,7 +10,8 @@ historical snapshot and is not part of that path.
 - **IAM:** registration, login, profile/role reads, profile/password changes,
   role administration, and token session create/lookup/revoke. The API stores
   only a hash of the session token in `iam_sessions`. Account lists and role
-  changes require an Admin session.
+  changes require an Admin session. Identity & access reads users and roles
+  through `sp_get_all_users` and `sp_get_all_roles`.
 - **Infrastructure:** region, zone, rack, server, and capacity views use
   parameterized reads; server count/status/capacity changes use
   `sp_count_servers`, `set_server_status`, `reserve_server_capacity`, and
@@ -20,7 +21,8 @@ historical snapshot and is not part of that path.
   VM allocation and edits enforce ownership, flavor/image requirements, quota,
   and server capacity inside SQL transactions. Billing lifecycle helpers
   `suspend_project_vms`, `resume_project_vms`, and `terminate_project_vms` are
-  called by billing procedures.
+  called by billing procedures. Admins can read VM events through
+  `sp_get_recent_activity` and list volumes through `sp_get_all_volumes`.
 - **Billing:** `set_price`, `record_usage_for_hour`, `generate_invoice`,
   `generate_monthly_invoices`, `apply_coupon`, `create_coupon`,
   `add_payment_method`, `set_default_payment_method`, `pay_invoice`,
@@ -38,10 +40,7 @@ roles.
 
 - Password reset by email is disabled because no verified email recovery
   channel exists. Signed-in password change is available.
-- A `volumes` table exists, but volume create/list/attach procedures and API
-  routes do not.
-- Monitoring history and alerts are not connected to API routes. The
-  `ModuleSpec` SQL files are not part of the default install path.
+- Volume creation and attachment have no API routes.
 - Billing payment is a demo simulation; it does not contact a payment provider.
 - Billing usage collection and overdue processing are database-side procedures,
   not scheduled automatically by the API. Invoke them from a controlled job if

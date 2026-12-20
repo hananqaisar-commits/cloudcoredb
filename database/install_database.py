@@ -50,6 +50,10 @@ PROCEDURE_FILES = (
     "stored_procedures/INFRA/sp_release_server_capacity.sql",
     "stored_procedures/Resources/project_procedures.sql",
     "stored_procedures/Resources/resource_procedures.sql",
+    "stored_procedures/Resources/sp_get_recent_activity.sql",
+    "stored_procedures/Resources/sp_get_all_volumes.sql",
+    "stored_procedures/IAM/sp_delete_user.sql",
+    "stored_procedures/INFRA/sp_get_region_capacity.sql",
     "stored_procedures/BILLING/billing_procedures.sql",
 )
 

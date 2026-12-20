@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, Header, HTTPException
-from backend.api.v1.schema import assignRole, changePassword, createUser, loginUser, resetPasswordByEmail, updateUser
+from backend.api.v1.schema import assignRole, changePassword, createUser, loginUser, resetPasswordByEmail, resetUserPassword, updateUser
 from backend.core.security import create_session, get_current_user, require_admin, revoke_session
 from backend.services.iam_services import (
     assign_user_role,
@@ -12,7 +12,9 @@ from backend.services.iam_services import (
     sign_in_user,
     update_user_password,
     update_user_profile,
-    user_exists
+    user_exists,
+    reset_user_password,
+    delete_user_account
 )
 
 router=APIRouter(
@@ -25,6 +27,12 @@ def create_user(user:createUser):
     if not is_created:
         raise HTTPException(status_code=500,detail="User creation failed")
     return f"user created successfully!"
+
+@router.post("/users", status_code=201)
+def admin_create_user(user:createUser, current_user=Depends(require_admin)):
+    if not register_user(user):
+        raise HTTPException(status_code=500, detail="User creation failed")
+    return {"message": "User created with the User role"}
 
 @router.post("/login")
 def login(user:loginUser):
@@ -99,6 +107,18 @@ def change_user_password(user_id:int, passwords:changePassword, current_user=Dep
     if not updated:
         raise HTTPException(status_code=400,detail="Current password is incorrect")
     return {"message": "Password updated successfully"}
+
+@router.put("/user/{user_id}/admin-password")
+def admin_change_user_password(user_id:int, passwords:resetUserPassword, current_user=Depends(require_admin)):
+    reset_user_password(user_id, passwords.new_password)
+    return {"message": "User password updated successfully"}
+
+@router.delete("/user/{user_id}")
+def admin_delete_user(user_id:int, current_user=Depends(require_admin)):
+    if user_id == current_user["user_id"]:
+        raise HTTPException(status_code=400, detail="You cannot delete your own admin account")
+    delete_user_account(user_id)
+    return {"message": "User deleted successfully"}
 
 @router.put("/password/email")
 def reset_password_by_email(passwords:resetPasswordByEmail):

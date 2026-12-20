@@ -3,6 +3,7 @@ from backend.repositories.infra_repositories import (
     get_availability_zones,
     get_racks,
     get_regions,
+    get_region_capacity,
     get_servers,
     release_server_capacity,
     reserve_server_capacity,
@@ -23,6 +24,9 @@ def list_servers(rack_id=None):
 
 def total_servers():
     return count_servers()
+
+def regional_capacity():
+    return get_region_capacity()
 
 def update_server_status(server_id, status):
     return set_server_status(server_id, status)

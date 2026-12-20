@@ -26,7 +26,14 @@ DATABASE_ERROR_MESSAGES = {
     "INVOICE_EXISTS": (409, "An invoice already exists for this billing period."),
     "NO_USAGE": (409, "There is no unbilled usage for this period."),
     "PRICE_NOT_FOUND": (409, "Pricing or tax data is missing for this resource."),
+    "COUPON_NOT_FOUND": (404, "Coupon code was not found."),
+    "COUPON_INACTIVE": (409, "This coupon is inactive."),
+    "COUPON_EXPIRED": (409, "This coupon has expired."),
+    "COUPON_ALREADY_USED": (409, "You have already redeemed this coupon."),
+    "COUPON_LIMIT_REACHED": (409, "This coupon has reached its redemption limit."),
+    "PROJECT_COUPON_PENDING": (409, "This project already has a coupon waiting for its next invoice."),
     "PROJECT_NAME_REQUIRED": (400, "Enter a project name."),
+    "USER_HAS_PROJECTS": (409, "This user still owns projects. Transfer or remove those projects before deleting the account."),
 }
 
 

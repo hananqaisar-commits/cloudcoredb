@@ -5,6 +5,7 @@ from backend.services.infra_services import (
     list_availability_zones,
     list_racks,
     list_regions,
+    regional_capacity,
     list_servers,
     release_capacity,
     reserve_capacity,
@@ -20,6 +21,10 @@ infra_router=APIRouter(
 @infra_router.get("/regions")
 def regions(current_user=Depends(get_current_user)):
     return list_regions()
+
+@infra_router.get("/region-capacity")
+def region_capacity(current_user=Depends(require_admin)):
+    return regional_capacity()
 
 @infra_router.get("/regions/{region_id}/zones")
 def availability_zones(region_id:int, current_user=Depends(get_current_user)):

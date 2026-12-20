@@ -1,3 +1,5 @@
+DROP PROCEDURE IF EXISTS sp_update_user;
+
 DELIMITER //
 
 CREATE PROCEDURE sp_update_user(

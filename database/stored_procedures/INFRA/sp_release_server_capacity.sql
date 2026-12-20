@@ -1,3 +1,5 @@
+DROP PROCEDURE IF EXISTS release_server_capacity;
+
 DELIMITER //
 CREATE PROCEDURE release_server_capacity (
     IN p_server_id int,
