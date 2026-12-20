@@ -1,474 +1,743 @@
 import * as THREE from "three";
 import Lenis from "lenis";
-import "lenis/dist/lenis.css";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { createRackKit, rackHeight } from "./rack.js";
-import { staticRack } from "./rack-panels.js";
 
 gsap.registerPlugin(ScrollTrigger);
 
+// Keep scene order and scroll pacing together. Adjust these values to retime the story.
 export const SCENE_TIMING = Object.freeze({
-  intro: 0, exploded: 1.15, assembled: 2.2, scale: 3.05,
-  vms: 5.05, regions: 6.25, final: 7.45, end: 8.4
-});
-export const LANDING_CONFIG = Object.freeze({
-  rackCount: 24, storagePerRackTb: 24, vmsPerRack: 12, mobileRackCount: 8
+  intro: 0,
+  exploded: 1.15,
+  assembled: 2.2,
+  scale: 3.05,
+  vms: 5.05,
+  regions: 6.25,
+  final: 7.45,
+  end: 8.4
 });
 
-const styles = getComputedStyle(document.documentElement);
-const color = name => styles.getPropertyValue("--" + name).trim();
-const palette = {
-  burgundy: color("burgundy"), olive: color("olive"), led: color("olive-light")
-};
-const regions = [
-  { name: "Lahore", code: "LHE" },
-  { name: "Islamabad", code: "ISB" },
-  { name: "Karachi", code: "KHI" }
-];
-const pin = document.querySelector("#story-pin");
+// Capacity values are the source for the animated counters and the rack/VM scene.
+export const LANDING_CONFIG = Object.freeze({
+  rackCount: 24,
+  storagePerRackTb: 24,
+  vmsPerRack: 12,
+  mobileRackCount: 8,
+  mobileVmsPerRack: 12
+});
+
+const COLORS = Object.freeze({ cream: 0xfae8dc, ink: 0x351d1b, sand: 0xe9c8b0, accent: 0x767302, muted: 0xceae95 });
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const storyPin = document.querySelector("#story-pin");
 const canvas = document.querySelector("#rack-canvas");
 const loader = document.querySelector("#story-loader");
-const blocks = [...document.querySelectorAll("[data-scene]")];
-const markers = [...document.querySelectorAll("[data-zone-label]")];
-const steps = [...document.querySelectorAll("[data-step]")];
-const vmCounter = document.querySelector("#vm-counter");
-const rackCounter = document.querySelector("#scale-racks");
-const storageCounter = document.querySelector("#scale-storage");
-const caption = document.querySelector("#caption-text");
-const progress = document.querySelector("#story-progress-fill");
-const cue = document.querySelector("#scroll-cue");
+const copyBlocks = [...document.querySelectorAll("[data-scene]")];
+const progressFill = document.querySelector("#story-progress-fill");
+const sceneCaption = document.querySelector("#caption-text");
 const tooltip = document.querySelector("#rack-tooltip");
-const leaderLayer = document.querySelector("#part-leaders");
-const mobile = matchMedia("(max-width: 700px)");
-const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-const point = new THREE.Vector3();
+const mobileQuery = window.matchMedia("(max-width: 700px)");
+
+let renderer;
+let scene;
+let camera;
+let lenis;
+let master;
+let rafVisible = true;
+let activeScene = "intro";
+let currentRack = null;
+let resizeObserver;
+let storyObserver;
+let lenisTicker;
+let rackCountNode = document.querySelector("#rack-counter");
+let storageNode = document.querySelector("#storage-counter");
+let scaleRacksNode = document.querySelector("#scale-racks");
+let scaleStorageNode = document.querySelector("#scale-storage");
+let vmCounterNode = document.querySelector("#vm-counter");
+
+const racks = [];
+const lineDrawables = [];
+const pickMeshes = [];
+const zoneMarkerElements = new Map([...document.querySelectorAll("[data-zone-label]")].map((element) => [element.dataset.zoneLabel, element]));
+const zoneMarkerAnchors = {};
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
-const { rackCount, mobileRackCount, vmsPerRack, storagePerRackTb } = LANDING_CONFIG;
-const mix = THREE.MathUtils.lerp;
-const smooth = t => THREE.MathUtils.smoothstep(t, 0, 1);
-const initialState = { turn: 0, open: 0, fleet: 0, count: 1, zones: 0, final: 0, power: 0 };
-const state = { ...initialState };
-const scene = new THREE.Scene();
-const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 160);
-let width, height, total, kit, racks, grid, renderer;
-let master, lenis, captions, active, hovered;
-let visible = true;
-let dirty = true;
-let lastCount;
+const viewTarget = { x: 0, y: 1.65, z: 0, zoom: 1.78 };
+const drawState = { progress: 0 };
+const capacityState = { racks: 1, storage: LANDING_CONFIG.storagePerRackTb, vms: 0 };
+const projectPoint = new THREE.Vector3();
 
-function makeLeaders() {
-  for (const part of kit.hero.parts) {
-    const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
-    const number = String(leaderLayer.childElementCount + 1).padStart(2, "0");
-    group.innerHTML = '<path/><circle r="3"/><g><circle r="12"/><text y="3.5">' + number + '</text></g>';
-    leaderLayer.append(group);
-    part.leader = group;
+function makeMaterial(color, options = {}) {
+  return new THREE.MeshStandardMaterial({ color, roughness: 0.62, metalness: 0.26, ...options });
+}
+
+function addBox(parent, size, position, color, lineColor = COLORS.ink, lineOpacity = 0.9) {
+  const geometry = new THREE.BoxGeometry(...size);
+  const material = makeMaterial(color);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.position.set(...position);
+  parent.add(mesh);
+
+  const edgeGeometry = new THREE.EdgesGeometry(geometry, 18);
+  const lineMaterial = new THREE.LineBasicMaterial({ color: lineColor, transparent: true, opacity: lineOpacity });
+  const edge = new THREE.LineSegments(edgeGeometry, lineMaterial);
+  edge.position.copy(mesh.position);
+  parent.add(edge);
+  return { mesh, edge };
+}
+
+function addFan(parent, position, color, lineColor, lineOpacity) {
+  const geometry = new THREE.CylinderGeometry(0.13, 0.13, 0.035, 12);
+  const mesh = new THREE.Mesh(geometry, makeMaterial(color));
+  mesh.position.set(...position);
+  parent.add(mesh);
+  const edge = new THREE.LineSegments(new THREE.EdgesGeometry(geometry), new THREE.LineBasicMaterial({ color: lineColor, transparent: true, opacity: lineOpacity }));
+  edge.position.copy(mesh.position);
+  parent.add(edge);
+  return { mesh, edge };
+}
+
+function addPart(rack, name, home, startOffset, build) {
+  const group = new THREE.Group();
+  group.position.set(home.x, home.y, home.z);
+  rack.group.add(group);
+  const component = {
+    name,
+    group,
+    home: { ...home },
+    exploded: { x: home.x + startOffset.x, y: home.y + startOffset.y, z: home.z + startOffset.z }
+  };
+  build(group, rack);
+  rack.parts.push(component);
+  return component;
+}
+
+function addInstancedDetails(parent, geometry, material, positions, colorAt) {
+  const mesh = new THREE.InstancedMesh(geometry, material, positions.length);
+  const instance = new THREE.Object3D();
+  positions.forEach((position, index) => {
+    instance.position.set(position.x, position.y, position.z);
+    instance.updateMatrix();
+    mesh.setMatrixAt(index, instance.matrix);
+    if (colorAt) mesh.setColorAt(index, new THREE.Color(colorAt(index, position)));
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function addRackLabel(parent, text, position, size = [0.48, 0.05]) {
+  const labelCanvas = document.createElement("canvas");
+  labelCanvas.width = 512;
+  labelCanvas.height = 96;
+  const context = labelCanvas.getContext("2d");
+  context.fillStyle = "#e9c8b0";
+  context.fillRect(0, 0, labelCanvas.width, labelCanvas.height);
+  context.strokeStyle = "#351d1b";
+  context.lineWidth = 5;
+  context.strokeRect(3, 3, labelCanvas.width - 6, labelCanvas.height - 6);
+  context.fillStyle = "#351d1b";
+  context.font = "700 46px monospace";
+  context.textBaseline = "middle";
+  context.fillText(text.toUpperCase(), 18, labelCanvas.height / 2, labelCanvas.width - 36);
+  const texture = new THREE.CanvasTexture(labelCanvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const label = new THREE.Mesh(
+    new THREE.PlaneGeometry(size[0], size[1]),
+    new THREE.MeshBasicMaterial({ map: texture, toneMapped: false })
+  );
+  label.position.set(position.x, position.y, position.z);
+  parent.add(label);
+  return label;
+}
+
+function makeRack(index, hero, region, isMobile) {
+  const group = new THREE.Group();
+  group.position.set(2.2, 0, 0);
+  scene.add(group);
+
+  const rack = {
+    index,
+    group,
+    hero,
+    region,
+    meta: { id: `${region.code}-${String(region.localIndex).padStart(2, "0")}`, region: region.name, vms: LANDING_CONFIG.vmsPerRack },
+    parts: [],
+    lines: [],
+    meshes: [],
+    vmMesh: null
+  };
+  const edgeColor = COLORS.ink;
+  const edgeOpacity = hero ? 0.98 : 0.86;
+  const chassisColor = hero ? 0xdcaf91 : 0xf3dcca;
+  const sidePanelColor = hero ? 0xbd9074 : 0xedd0bb;
+  const componentOffsets = {
+    chassis: { x: 0, y: 0, z: -0.24 },
+    storage: { x: 0, y: -0.42, z: 0.22 },
+    power: { x: -0.78, y: 0.16, z: -0.1 },
+    compute: { x: 0.28, y: 0.26, z: 0.2 },
+    switch: { x: -0.5, y: 0.4, z: 0.25 },
+    router: { x: 0.52, y: 0.4, z: 0.25 },
+    firewall: { x: 0, y: 0.72, z: -0.18 },
+    cooling: { x: 0, y: 0.64, z: 0.12 }
+  };
+
+  addPart(rack, "chassis", { x: 0, y: 0, z: 0 }, componentOffsets.chassis, (part) => {
+    addBox(part, [1.7, 0.13, 1.06], [0, 0.1, 0], chassisColor, edgeColor, edgeOpacity);
+    addBox(part, [1.7, 0.13, 1.06], [0, 3.43, 0], chassisColor, edgeColor, edgeOpacity);
+    for (const x of [-0.78, 0.78]) {
+      for (const z of [-0.46, 0.46]) addBox(part, [0.085, 3.28, 0.085], [x, 1.78, z], chassisColor, edgeColor, edgeOpacity);
+    }
+    addBox(part, [0.075, 3.12, 0.92], [0.82, 1.78, 0], sidePanelColor, edgeColor, edgeOpacity);
+    addBox(part, [0.075, 3.12, 0.92], [-0.82, 1.78, 0], sidePanelColor, edgeColor, edgeOpacity);
+    addBox(part, [1.58, 3.12, 0.07], [0, 1.78, -0.42], hero ? 0x905e52 : 0xebcdb7, edgeColor, edgeOpacity);
+    for (const x of [-0.7, 0.7]) addBox(part, [0.045, 3.08, 0.055], [x, 1.78, 0.77], hero ? 0x632731 : 0xdab39d, edgeColor, edgeOpacity);
+
+    // Evenly spaced mounting holes give the front rails the familiar server-rack profile.
+    const railHoleGeometry = new THREE.BoxGeometry(0.018, 0.018, 0.012);
+    const railHoleMaterial = makeMaterial(hero ? 0x351d1b : 0xbe907e, { roughness: 0.65, metalness: 0.24 });
+    const railHoles = new THREE.InstancedMesh(railHoleGeometry, railHoleMaterial, 42);
+    const hole = new THREE.Object3D();
+    let holeIndex = 0;
+    for (let slot = 0; slot < 21; slot += 1) {
+      for (const x of [-0.7, 0.7]) {
+        hole.position.set(x, 0.46 + slot * 0.145, 0.807);
+        hole.updateMatrix();
+        railHoles.setMatrixAt(holeIndex++, hole.matrix);
+      }
+    }
+    railHoles.instanceMatrix.needsUpdate = true;
+    part.add(railHoles);
+  });
+
+  const networkFace = hero ? 0x511d21 : 0xbd978d;
+  const applianceBody = hero ? 0xd7a987 : 0xf7e1d0;
+  const portGeometry = new THREE.BoxGeometry(0.045, 0.065, 0.016);
+  const portMaterial = makeMaterial(hero ? 0x351d1b : 0x855f55, { roughness: 0.58, metalness: 0.2 });
+  const statusGeometry = new THREE.BoxGeometry(0.028, 0.028, 0.018);
+  const statusMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const addNetworkDevice = (name, y, ports, offset) => {
+    addPart(rack, name, { x: 0, y: 0, z: 0 }, offset, (part) => {
+      addBox(part, [1.34, 0.17, 0.72], [0, y, 0.24], applianceBody, edgeColor, edgeOpacity);
+      addBox(part, [1.29, 0.135, 0.03], [0, y, 0.617], networkFace, edgeColor, edgeOpacity);
+      const portPositions = Array.from({ length: ports }, (_, port) => ({
+        x: -0.59 + port * (1.02 / Math.max(1, ports - 1)),
+        y,
+        z: 0.641
+      }));
+      addInstancedDetails(part, portGeometry, portMaterial, portPositions);
+      addInstancedDetails(part, statusGeometry, statusMaterial, [
+        { x: 0.52, y: y - 0.045, z: 0.642 },
+        { x: 0.52, y: y + 0.045, z: 0.642 }
+      ], (light) => light === 0 ? COLORS.accent : 0xc7bc3e);
+      if (hero) addRackLabel(part, name, { x: -0.36, y: y + 0.05, z: 0.644 }, [0.46, 0.022]);
+    });
+  };
+
+  addNetworkDevice("switch", 2.65, 12, componentOffsets.switch);
+  addNetworkDevice("router", 2.89, 6, componentOffsets.router);
+  addNetworkDevice("firewall", 3.13, 4, componentOffsets.firewall);
+
+  addPart(rack, "storage", { x: 0, y: 0, z: 0 }, componentOffsets.storage, (part) => {
+    const shelfYs = [0.31, 0.58, 0.85];
+    const driveGeometry = new THREE.BoxGeometry(0.22, 0.12, 0.024);
+    const handleGeometry = new THREE.BoxGeometry(0.028, 0.066, 0.018);
+    const driveMaterial = makeMaterial(hero ? 0xf6dfcf : 0xfef2ea, { roughness: 0.38, metalness: 0.48 });
+    const handleMaterial = makeMaterial(hero ? 0x762d3b : 0xbe907e, { roughness: 0.48, metalness: 0.38 });
+    const drivePositions = [];
+    const handlePositions = [];
+
+    shelfYs.forEach((y) => {
+      addBox(part, [1.36, 0.205, 0.72], [0, y, 0.24], hero ? 0xd3a384 : 0xf6dfcf, edgeColor, edgeOpacity);
+      addBox(part, [1.32, 0.17, 0.03], [0, y, 0.617], hero ? 0x5c2731 : 0xd3afa2, edgeColor, edgeOpacity);
+      for (const x of [-0.48, -0.16, 0.16, 0.48]) {
+        drivePositions.push({ x, y, z: 0.641 });
+        handlePositions.push({ x: x + 0.075, y, z: 0.657 });
+      }
+    });
+    addInstancedDetails(part, driveGeometry, driveMaterial, drivePositions);
+    addInstancedDetails(part, handleGeometry, handleMaterial, handlePositions);
+  });
+
+  addPart(rack, "compute", { x: 0, y: 0, z: 0 }, componentOffsets.compute, (part) => {
+    const nodeYs = [1.43, 1.74, 2.05, 2.36];
+    const ventGeometry = new THREE.BoxGeometry(0.035, 0.085, 0.016);
+    const ventMaterial = makeMaterial(hero ? 0x30191b : 0x9d776c, { roughness: 0.68, metalness: 0.16 });
+    const lightGeometry = new THREE.BoxGeometry(0.026, 0.026, 0.018);
+    const lightMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const vents = [];
+    const lights = [];
+
+    nodeYs.forEach((y, node) => {
+      addBox(part, [1.34, 0.26, 0.72], [0, y, 0.24], hero ? 0xdfb498 : 0xf8e1ce, edgeColor, edgeOpacity);
+      addBox(part, [1.3, 0.22, 0.03], [0, y, 0.617], hero ? 0x511d21 : 0xceaa9a, edgeColor, edgeOpacity);
+      if (hero) addRackLabel(part, `CPU ${String(node + 1).padStart(2, "0")}`, { x: -0.34, y: y + 0.077, z: 0.641 }, [0.45, 0.035]);
+      for (let vent = 0; vent < 6; vent += 1) {
+        vents.push({ x: -0.24 + vent * 0.085, y, z: 0.641 });
+      }
+      lights.push({ x: 0.48, y: y - 0.045, z: 0.642 }, { x: 0.48, y: y + 0.045, z: 0.642 });
+    });
+    addInstancedDetails(part, ventGeometry, ventMaterial, vents);
+    addInstancedDetails(part, lightGeometry, lightMaterial, lights, (light) => light % 2 === 0 ? COLORS.accent : 0xc7bc3e);
+  });
+
+  addPart(rack, "power", { x: 0, y: 0, z: 0 }, componentOffsets.power, (part) => {
+    addBox(part, [0.13, 2.75, 0.12], [-0.69, 1.78, -0.34], hero ? 0x6d3934 : 0xdebeaa, edgeColor, edgeOpacity);
+    for (let outlet = 0; outlet < 12; outlet += 1) {
+      addBox(part, [0.03, 0.025, 0.025], [-0.69, 0.54 + outlet * 0.22, -0.27], hero ? 0x351d1b : 0xba9582, edgeColor, edgeOpacity);
+    }
+    for (const x of [-0.36, 0.36]) {
+      addBox(part, [0.54, 0.18, 0.7], [x, 1.08, 0.24], hero ? 0xd7ac8c : 0xf7e1d0, edgeColor, edgeOpacity);
+      addBox(part, [0.5, 0.14, 0.03], [x, 1.08, 0.617], hero ? 0x511d21 : 0xceaa9a, edgeColor, edgeOpacity);
+      addBox(part, [0.045, 0.08, 0.018], [x + 0.17, 1.08, 0.642], hero ? 0x30191b : 0xa78374, edgeColor, edgeOpacity);
+      if (hero) addRackLabel(part, `PSU ${x < 0 ? "A" : "B"}`, { x: x - 0.08, y: 1.125, z: 0.641 }, [0.24, 0.028]);
+    }
+  });
+
+  addPart(rack, "cooling", { x: 0, y: 0, z: 0 }, componentOffsets.cooling, (part) => {
+    addBox(part, [1.58, 0.17, 0.94], [0, 3.63, 0], hero ? 0xefccad : 0xe9c8b0, edgeColor, edgeOpacity);
+    for (const x of [-0.48, 0, 0.48]) addFan(part, [x, 3.74, 0], hero ? 0xd5ab8d : 0xe9cab3, edgeColor, edgeOpacity);
+  });
+
+  rack.parts.forEach((part) => {
+    part.group.traverse((object) => {
+      if (object.isLineSegments) rack.lines.push(object);
+      if (object.isMesh && !object.geometry.type.startsWith("Cylinder")) {
+        object.userData.rack = rack;
+        rack.meshes.push(object);
+        pickMeshes.push(object);
+      }
+    });
+  });
+
+  for (const line of rack.lines) {
+    if (hero) {
+      const vertexCount = line.geometry.attributes.position.count;
+      line.geometry.setDrawRange(0, 0);
+      lineDrawables.push({ line, vertexCount });
+    }
   }
+
+  const cubeCount = isMobile ? LANDING_CONFIG.mobileVmsPerRack : LANDING_CONFIG.vmsPerRack;
+  const vmGeometry = sharedVmGeometry;
+  const vmMaterial = sharedVmMaterial;
+  const vmMesh = new THREE.InstancedMesh(vmGeometry, vmMaterial, cubeCount);
+  const dummy = new THREE.Object3D();
+  const columns = cubeCount === 24 ? 4 : 3;
+  const rows = cubeCount / columns;
+  for (let vm = 0; vm < cubeCount; vm += 1) {
+    const col = vm % columns;
+    const row = Math.floor(vm / columns);
+    dummy.position.set((col - (columns - 1) / 2) * 0.27, 0.48 + row * (2.35 / Math.max(1, rows - 1)), 0.76);
+    dummy.rotation.set(0.14, (col % 2) * 0.13, 0.04);
+    dummy.updateMatrix();
+    vmMesh.setMatrixAt(vm, dummy.matrix);
+  }
+  vmMesh.instanceMatrix.needsUpdate = true;
+  vmMesh.scale.setScalar(0.001);
+  vmMesh.userData.rack = rack;
+  group.add(vmMesh);
+  rack.vmMesh = vmMesh;
+  rack.meta.vms = LANDING_CONFIG.vmsPerRack;
+  rack.group.userData.rack = rack;
+  return rack;
+}
+
+const sharedVmGeometry = new THREE.BoxGeometry(0.14, 0.14, 0.14);
+const sharedVmMaterial = makeMaterial(COLORS.accent, { roughness: 0.67 });
+
+function regionForIndex(index, total) {
+  const groupSize = Math.ceil(total / 3);
+  const regionIndex = Math.min(2, Math.floor(index / groupSize));
+  const regions = [
+    { name: "Lahore", code: "LHE", key: "lahore" },
+    { name: "Islamabad", code: "ISB", key: "islamabad" },
+    { name: "Karachi", code: "KHI", key: "karachi" }
+  ];
+  const start = regionIndex * groupSize;
+  return { ...regions[regionIndex], localIndex: index - start + 1, regionIndex, groupSize };
+}
+
+function positionForGrid(index, isMobile) {
+  const total = isMobile ? LANDING_CONFIG.mobileRackCount : LANDING_CONFIG.rackCount;
+  const columns = isMobile ? 3 : 6;
+  const rows = Math.ceil(total / columns);
+  const row = Math.floor(index / columns);
+  const col = index % columns;
+  const spacingX = isMobile ? 1.08 : 1.48;
+  const spacingZ = isMobile ? 1.08 : 1.5;
+  return {
+    x: (col - (columns - 1) / 2) * spacingX,
+    y: 0,
+    z: (row - (rows - 1) / 2) * spacingZ
+  };
+}
+
+function positionForZone(rack, isMobile) {
+  const clusterIndex = rack.region.regionIndex;
+  const mobileCenters = [0, 1.8, 3.6];
+  const desktopCenters = [4.4, 7.9, 11.4];
+  const center = (isMobile ? mobileCenters : desktopCenters)[clusterIndex];
+  const local = rack.region.localIndex - 1;
+  const perRegion = isMobile ? [3, 3, 2][clusterIndex] : [8, 8, 8][clusterIndex];
+  const cols = perRegion >= 5 ? 3 : 2;
+  const row = Math.floor(local / cols);
+  const col = local % cols;
+  const spacing = isMobile ? 0.66 : 1.18;
+  const depth = isMobile ? 0.74 : 1.02;
+  const horizontal = center + (col - (cols - 1) / 2) * spacing;
+  const verticalDepth = (row - 0.5) * depth;
+  const diagonal = Math.SQRT1_2;
+  return {
+    x: (horizontal + verticalDepth) * diagonal,
+    y: 0,
+    z: (-horizontal + verticalDepth) * diagonal
+  };
+}
+
+function setZoneAnchors(isMobile) {
+  const centers = isMobile ? [0, 1.8, 3.6] : [4.4, 7.9, 11.4];
+  ["lahore", "islamabad", "karachi"].forEach((zone, index) => {
+    const horizontal = centers[index] * Math.SQRT1_2;
+    zoneMarkerAnchors[zone] = new THREE.Vector3(horizontal, 0.04, -horizontal);
+  });
 }
 
 function initScene() {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
-  const key = new THREE.DirectionalLight(0xfffcf6, 2.42);
-  key.position.set(-4, 9, 7);
-  const rim = new THREE.DirectionalLight(0xfff7ed, 1.75);
-  rim.position.set(4, 5, -6);
-  scene.add(key, rim, new THREE.HemisphereLight(0xfffffd, 0xc7b8a3, 2.36));
-  grid = new THREE.GridHelper(52.8, 24, palette.burgundy, palette.burgundy);
-  grid.position.y = -.045;
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(COLORS.cream);
+  const isMobile = mobileQuery.matches;
+  const aspect = storyPin.clientWidth / Math.max(1, storyPin.clientHeight);
+  Object.assign(viewTarget, isMobile
+    ? { x: 0, y: 4.9, z: 0, zoom: 0.68 }
+    : { x: 0, y: 1.65, z: 0, zoom: Math.min(1.78, 1.55 * aspect) });
+  camera = new THREE.OrthographicCamera(-5.5 * aspect, 5.5 * aspect, 5.5, -5.5, 0.1, 120);
+  camera.position.set(12, 12, 12);
+  camera.lookAt(viewTarget.x, viewTarget.y, viewTarget.z);
+  camera.zoom = viewTarget.zoom;
+  camera.updateProjectionMatrix();
+
+  scene.add(new THREE.HemisphereLight(0xfffbf7, 0xb69588, 2.1));
+  const keyLight = new THREE.DirectionalLight(0xffffff, 2.25);
+  keyLight.position.set(-4, 9, 8);
+  scene.add(keyLight);
+  const fillLight = new THREE.DirectionalLight(0xffffff, 0.65);
+  fillLight.position.set(7, 5, -6);
+  scene.add(fillLight);
+
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshBasicMaterial({ color: COLORS.cream }));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -0.08;
+  floor.renderOrder = -2;
+  scene.add(floor);
+
+  const grid = new THREE.GridHelper(42, 42, 0xaf8574, 0xe0bdae);
+  grid.position.y = -0.045;
   grid.material.transparent = true;
+  grid.material.opacity = 0;
   grid.material.depthWrite = false;
   scene.add(grid);
-  kit = createRackKit(palette, vmsPerRack);
+  scene.userData.floorGrid = grid;
 
-  makeLeaders();
-  const invisible = new THREE.MeshBasicMaterial({ visible: false });
-  racks = Array.from({ length: Math.max(rackCount, mobileRackCount) }, (_, i) => {
-    const group = new THREE.Group();
-    const shell = i === 0 ? kit.hero.group : kit.copy.clone();
-    const hit = new THREE.Mesh(kit.bounds, invisible);
-    const vm = kit.vm.clone();
-    const shadow = kit.footprint.clone();
-    group.add(shell, shadow, hit, vm);
-    scene.add(group);
-    const rack = { group, hit, vm, size: i ? 0 : 1, load: 0 };
-    hit.userData.index = i;
-    return rack;
+  const visualRackCount = isMobile ? LANDING_CONFIG.mobileRackCount : LANDING_CONFIG.rackCount;
+  for (let index = 0; index < visualRackCount; index += 1) {
+    const region = regionForIndex(index, visualRackCount);
+    const rack = makeRack(index, index === 0, region, isMobile);
+    rack.group.scale.setScalar(index === 0 ? 1 : 0.001);
+    if (index > 0) rack.vmMesh.scale.setScalar(0.001);
+    racks.push(rack);
+  }
+  setZoneAnchors(isMobile);
+  return { isMobile, visualRackCount };
+}
+
+function updateCamera() {
+  camera.position.set(viewTarget.x + 12, viewTarget.y + 12, viewTarget.z + 12);
+  camera.lookAt(viewTarget.x, viewTarget.y, viewTarget.z);
+  camera.zoom = viewTarget.zoom;
+  camera.updateProjectionMatrix();
+}
+
+function resizeScene() {
+  if (!renderer || !camera) return;
+  const width = Math.max(1, storyPin.clientWidth);
+  const height = Math.max(1, storyPin.clientHeight);
+  const aspect = width / height;
+  const halfHeight = 5.5;
+  camera.left = -halfHeight * aspect;
+  camera.right = halfHeight * aspect;
+  camera.top = halfHeight;
+  camera.bottom = -halfHeight;
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(width, height, false);
+  if (reduceMotion.matches) renderer.render(scene, camera);
+}
+
+function setLineProgress(progress) {
+  for (const drawable of lineDrawables) {
+    drawable.line.geometry.setDrawRange(0, Math.ceil(drawable.vertexCount * progress));
+  }
+}
+
+function setCopyScene(name) {
+  activeScene = name;
+  for (const block of copyBlocks) {
+    const current = block.dataset.scene === name;
+    block.setAttribute("aria-hidden", String(!current));
+  }
+  if (name !== "regions") clearRackHover();
+}
+
+function updateCounters() {
+  const rackValue = Math.max(1, Math.round(capacityState.racks));
+  const storageValue = Math.round(capacityState.storage);
+  const vmValue = Math.round(capacityState.vms);
+  rackCountNode.textContent = String(rackValue).padStart(2, "0");
+  storageNode.textContent = String(storageValue);
+  scaleRacksNode.textContent = String(rackValue).padStart(2, "0");
+  scaleStorageNode.textContent = `${storageValue} TB`;
+  vmCounterNode.textContent = String(vmValue).padStart(3, "0");
+
+  const milestones = mobileQuery.matches ? [1, 2, 4, 8] : [1, 2, 4, 8, 16, 24];
+  const nearest = milestones.reduce((best, value) => Math.abs(value - rackValue) < Math.abs(best - rackValue) ? value : best, 1);
+  document.querySelectorAll("[data-step]").forEach((step, index) => {
+    step.classList.toggle("is-current", milestones[index] === nearest);
   });
 }
 
-function layoutFleet() {
-  total = mobile.matches ? mobileRackCount : rackCount;
-  const columns = mobile.matches ? 3 : 6;
-  const rows = Math.ceil(total / columns);
-  const cells = Array.from({ length: total }, (_, i) => {
-    const col = i % columns;
-    const row = Math.floor(i / columns);
-    const x = col - (columns - 1) / 2;
-    const z = row - (rows - 1) / 2;
-    // Keep each area's neighbours together throughout the split. The entire
-    // left third slides left, then the back and front rows fan out as groups.
-    const boundary = mobile.matches ? 5 : total / 2;
-    const zone = col < columns / 3 ? 0 : i < boundary ? 1 : 2;
-    return { x: x * 2.24, z: z * 2.05, zone, distance: x*x + z*z };
-  }).sort((a, b) => a.distance - b.distance || b.z - a.z);
-
-  const spread = mobile.matches ? 3.58 : 4.95;
-  const back = mobile.matches ? -5.35 : -6.88;
-  const centers = [[-spread, back], [spread, back], [0, -back]];
-  regions.forEach((region, i) => {
-    const [u, v] = centers[i];
-    region.anchor = new THREE.Vector3((v + u) * Math.SQRT1_2, 0, (v - u) * Math.SQRT1_2);
-    const members = cells.filter(cell => cell.zone === i);
-    const xs = members.map(cell => cell.x);
-    const zs = members.map(cell => cell.z);
-    const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
-    const cz = (Math.min(...zs) + Math.max(...zs)) / 2;
-    members.forEach((cell, local) => {
-      const rack = racks[cells.indexOf(cell)];
-      rack.grid = cell;
-      rack.region = region;
-      rack.id = region.code + "-" + String(local + 1).padStart(2, "0");
-      rack.zone = { x: cell.x - cx + region.anchor.x, z: cell.z - cz + region.anchor.z };
-    });
-  });
-  racks.forEach((rack, i) => {
-    rack.group.visible = i === 0;
-    rack.size = i ? 0 : 1;
-    rack.load = 0;
-  });
-  steps.forEach(step => { step.hidden = Number(step.textContent) > total; });
-  document.querySelector("#fleet-limit").textContent = total;
-  document.querySelectorAll("[data-storage]").forEach(node => { node.textContent = storagePerRackTb; });
-  document.querySelectorAll("[data-vms]").forEach(node => { node.textContent = vmsPerRack; });
-  document.querySelector("#story-description").textContent =
-    `One rack scales to ${total} racks with ${total * storagePerRackTb} TB and ${total * vmsPerRack} virtual machines across Lahore, Islamabad and Karachi.`;
-  captions = [
-    [0, "intro", `Single rack · ${storagePerRackTb} TB`],
-    [SCENE_TIMING.exploded, "explode", "Eight rack systems"],
-    [SCENE_TIMING.assembled, "capacity", `1 rack · ${storagePerRackTb} TB`],
-    [SCENE_TIMING.scale, "scale", `Scaling capacity · 1 to ${total} racks`],
-    [SCENE_TIMING.vms, "vms", `Virtual machines · up to ${total * vmsPerRack}`],
+function updateSceneStatus(time) {
+  const totalRacks = mobileQuery.matches ? LANDING_CONFIG.mobileRackCount : LANDING_CONFIG.rackCount;
+  const totalVms = totalRacks * LANDING_CONFIG.vmsPerRack;
+  const scenes = [
+    [SCENE_TIMING.intro, "intro", "Single rack · 24 TB"],
+    [SCENE_TIMING.exploded, "explode", "Seven dedicated rack systems"],
+    [SCENE_TIMING.assembled, "capacity", "1 rack · 24 TB"],
+    [SCENE_TIMING.scale, "scale", `Scaling capacity · 1 to ${totalRacks} racks`],
+    [SCENE_TIMING.vms, "vms", `Virtual machines · up to ${totalVms}`],
     [SCENE_TIMING.regions, "regions", "Lahore · Islamabad · Karachi"],
     [SCENE_TIMING.final, "final", "CloudCoreDB · ready to grow"]
   ];
-  active = null;
+  let active = scenes[0];
+  for (const item of scenes) if (time >= item[0]) active = item;
+  if (activeScene !== active[1]) setCopyScene(active[1]);
+  sceneCaption.textContent = active[2];
+  progressFill.style.transform = `scaleX(${Math.min(1, Math.max(0, time / SCENE_TIMING.end))})`;
+  document.querySelector("#scroll-cue").classList.toggle("is-hidden", time > 0.55);
 }
 
-function resize() {
-  width = pin.clientWidth;
-  height = pin.clientHeight;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.setSize(width, height, false);
-  clearHover();
-  dirty = true;
-}
-
-function frameScene() {
-  const { open, fleet, zones, final } = state;
-  const phone = mobile.matches && height > 520;
-  const compact = height <= 520;
-  const top = phone ? Math.min(height * .42, 345) : compact ? 65 : 105;
-  const bottom = height - (phone ? 56 : compact ? 30 : 62);
-  const area = Math.max(100, bottom - top);
-  const room = width * (phone ? .89 : .475);
-  // Start almost square to the network panel. Rise to true isometric
-  // as the trays lock, keeping the projected rack centred through the turn.
-  const yaw = mix(.28, Math.PI / 4, state.turn);
-  const pitch = mix(.061, Math.asin(1 / Math.sqrt(3)), state.turn);
-  const up = Math.sin(pitch);
-  const flat = Math.cos(pitch);
-  camera.position.set(Math.sin(yaw) * flat, up, Math.cos(yaw) * flat).multiplyScalar(54);
-  camera.lookAt(0, 0, 0);
-  camera.updateMatrixWorld();
-  const projected = rackHeight * flat + (1.86 * Math.sin(yaw) + 1.57 * Math.cos(yaw)) * up;
-  const single = Math.min(room / 2.72, area / (projected + .32));
-  const exploded = Math.min(room / 5.3, area / (projected + 1.71 * flat + .46));
-  const gridFit = Math.min(room / (mobile.matches ? 9.45 : 15.8), area / (mobile.matches ? 8.75 : 12.75));
-  const regionsFit = Math.min(room / (mobile.matches ? 13.4 : 19.1), area / (mobile.matches ? 15.4 : 17.65));
-  const zoom = mix(mix(single, exploded, open), mix(gridFit, regionsFit, zones), fleet) * (1 - .04 * final);
-  const centerX = width * (phone ? .5 : .715) + zoom * (.075 * open);
-  const centerY = (top + bottom) / 2 + zoom * (rackHeight * flat / 2 + (.854 * flat - .52 * up) * open) + 9 * zones;
-  camera.left = -centerX / zoom;
-  camera.right = (width - centerX) / zoom;
-  camera.top = centerY / zoom;
-  camera.bottom = (centerY - height) / zoom;
-  camera.updateProjectionMatrix();
-  grid.visible = fleet > 0;
-  grid.material.opacity = fleet * .078;
-  return zoom;
-}
-
-function project(anchor, group) {
-  point.copy(anchor);
-  if (group) group.localToWorld(point);
-  point.project(camera);
-  return { x: (point.x + 1) * width / 2, y: (1 - point.y) * height / 2 };
-}
-
-function labelHardware() {
-  const opacity = mobile.matches ? 0 : smooth((state.open - .89) / .11);
-  leaderLayer.style.opacity = opacity;
-  if (!opacity) return;
-  const parts = kit.hero.parts;
-  const anchors = parts.map(part => project(part.anchor, part.group));
-  const first = anchors[0];
-  const last = anchors.at(-1);
-  const start = Math.min(first.x - 35, Math.max(width * .502, first.x - Math.min(width * .09, 139)));
-  // Evenly space the badges on short screens where 1U tray labels would touch.
-  const compact = smooth((365 - (last.y - first.y)) / 90);
-  parts.forEach((part, i) => {
-    const { x, y } = anchors[i];
-    const labelY = mix(y, mix(first.y, last.y, i / (parts.length - 1)), compact);
-    const [path, dot, badge] = part.leader.children;
-    path.setAttribute("d", `M ${start} ${labelY} H ${start + 14} L ${x - 14} ${y} H ${x}`);
-    dot.setAttribute("cx", x);
-    dot.setAttribute("cy", y);
-    badge.setAttribute("transform", `translate(${start} ${labelY}) scale(${1 - compact * .2})`);
-  });
-}
-
-function updateRacks() {
-  const { open, fleet, zones } = state;
-  const zoom = frameScene();
-  const hero = racks[0];
-  kit.hero.body.position.set(.59 * open, 0, -1.06 * open);
-  kit.hero.leds.count = Math.round(state.power * kit.hero.leds.instanceMatrix.count);
-  let moved = false;
-  for (const part of kit.hero.parts) {
-    if (part.lastOpen === part.open) continue;
-    part.group.position.copy(part.offset).multiplyScalar(part.open);
-    part.lastOpen = part.open;
-    moved = true;
-  }
-  if (moved) for (const updateCable of kit.hero.cables) updateCable();
-  let running = 0;
-  for (let i = 0; i < total; i++) {
-    const rack = racks[i];
-    rack.group.visible = rack.size > .001;
-    if (!rack.group.visible) continue;
-    const x = mix(rack.grid.x - hero.grid.x * (1 - fleet), rack.zone.x, zones);
-    const z = mix(rack.grid.z - hero.grid.z * (1 - fleet), rack.zone.z, zones);
-    rack.group.position.set(x, 0, z);
-    rack.group.scale.setScalar(rack.size);
-    rack.vm.count = Math.round(rack.load * vmsPerRack);
-    rack.vm.visible = rack.vm.count > 0;
-    running += rack.vm.count;
-  }
-  if (Number(vmCounter.textContent) !== running) vmCounter.textContent = String(running).padStart(3, "0");
-  labelHardware();
-  markers.forEach((marker, i) => {
-    marker.style.opacity = smooth((zones - .85) / .15);
-    marker.style.visibility = zones > .85 ? "visible" : "hidden";
-    if (zones <= .85) return;
-    const { x, y } = project(regions[i].anchor);
-    const top = y - zoom * (mobile.matches ? 4.86 : 5.61) - 5;
-    marker.style.transform = `translate(${x}px, ${top}px) translate(-50%, -100%)`;
-  });
-}
-
-function updateText() {
-  const t = master.time();
-  const current = captions.findLast((item) => t >= item[0]);
-  if (active !== current[1]) {
-    active = current[1];
-    caption.textContent = current[2];
-    document.querySelector("#scene-index").textContent = "0" + (captions.indexOf(current) + 1) + " / 07";
-    for (const block of blocks) {
-      const hidden = block.dataset.scene !== active;
-      block.setAttribute("aria-hidden", String(hidden));
-      block.inert = hidden;
-    }
-    if (active !== "regions") clearHover();
-  }
-  cue.classList.toggle("is-hidden", t > .45);
-  progress.style.transform = `scaleX(${master.progress()})`;
-  if (lastCount !== Math.round(state.count)) {
-    const count = Math.round(state.count);
-    lastCount = count;
-    rackCounter.textContent = String(count).padStart(2, "0");
-    storageCounter.textContent = count * storagePerRackTb + " TB";
-    const step = steps.findLast(node => Number(node.textContent) <= count);
-    steps.forEach(node => node.classList.toggle("is-current", node === step));
-  }
-}
-
-function clearHover() {
-  if (hovered) kit.outline.removeFromParent();
-  hovered = null;
-  tooltip.hidden = true;
-  dirty = true;
-}
-
-function pickRack(event) {
-  if (mobile.matches || active !== "regions" || state.zones < .99 || event.pointerType === "touch") return;
+function updateZoneMarkers() {
+  if (activeScene !== "regions" && activeScene !== "final") return;
   const rect = canvas.getBoundingClientRect();
-  const x = event.clientX - rect.left;
-  const y = event.clientY - rect.top;
-  pointer.set(2 * x / width - 1, 1 - 2 * y / height);
-  raycaster.setFromCamera(pointer, camera);
-  const [hit] = raycaster.intersectObjects(racks.slice(0, total).map(r => r.hit), false);
-  if (!hit) return clearHover();
-  const rack = racks[hit.object.userData.index];
-  if (hovered !== rack) {
-    hovered = rack;
-    rack.group.add(kit.outline);
-    document.querySelector("#tooltip-id").textContent = rack.id;
-    document.querySelector("#tooltip-region").textContent = rack.region.name + " region";
-    document.querySelector("#tooltip-vms").textContent = rack.vm.count;
-    tooltip.hidden = false;
-    dirty = true;
+  for (const [zone, anchor] of Object.entries(zoneMarkerAnchors)) {
+    const element = zoneMarkerElements.get(zone);
+    if (!element || !anchor) continue;
+    projectPoint.copy(anchor).project(camera);
+    const x = (projectPoint.x * 0.5 + 0.5) * rect.width;
+    const y = (-projectPoint.y * 0.5 + 0.5) * rect.height + (mobileQuery.matches ? 42 : 0);
+    element.style.transform = `translate(${x}px, ${y}px) translate(-50%, -115%)`;
   }
-  tooltip.style.left = Math.min(x + 15, width - tooltip.offsetWidth - 10) + "px";
-  tooltip.style.top = Math.min(y + 12, height - tooltip.offsetHeight - 10) + "px";
 }
 
-function buildTimeline() {
-  const { exploded, assembled, scale, vms, regions, final, end } = SCENE_TIMING;
-  // All transforms are derived from these values, even on fast direction changes.
-  const timeline = gsap.timeline({
-    paused: true, defaults: { ease: "power1.inOut" },
-    onUpdate: () => { dirty = true; if (hovered) clearHover(); }
-  });
-  timeline.to(state, { power: 1, duration: .93, ease: "none" }, 0);
-  timeline.to(state, { turn: 1, duration: scale - .03, ease: "sine.inOut" }, 0);
-  // Lift the roof first and seat it last.
-  const parts = kit.hero.parts;
-  parts.forEach((part, i) => {
-    part.open = 0;
-    timeline.to(part, { open: 1, duration: .55, ease: "power2.inOut" }, exploded + .08 + i * .025);
-    timeline.to(part, { open: 0, duration: .54, ease: "power2.inOut" }, assembled + (parts.length - 1 - i) * .025);
-  });
-  timeline.to(state, { open: 1, duration: .65, ease: "power2.inOut" }, exploded + .07)
-    .to(state, { open: 0, duration: .63, ease: "power2.inOut" }, assembled + .055)
-    .to(state, { fleet: 1, duration: 1.56, ease: "power1.out" }, scale + .08)
-    .to(state, { zones: 1, duration: .94, ease: "power2.inOut" }, regions + .02)
-    .to(state, { final: 1, duration: end - final }, final);
-
-  const stages = [2, 4, 8, 16, total].filter((n, i, a) => n <= total && a.indexOf(n) === i);
-  const interval = (vms - scale - .56) / stages.length;
-  stages.forEach((count, i) => {
-    const previous = stages[i - 1] || 1;
-    const start = scale + .17 + interval * i;
-    for (let j = previous; j < count; j++) {
-      const stagger = .21 * (j - previous) / (count - previous);
-      timeline.to(racks[j], { size: 1, duration: .42, ease: "power2.out" }, start + stagger);
-    }
-    timeline.to(state, { count, duration: interval, ease: "power1.inOut" }, start);
-  });
-  for (let i = 0; i < total; i++) {
-    timeline.to(racks[i], { load: 1, duration: .56, ease: "power2.out" }, vms + .05 + i * .48 / total);
+function clearRackHover() {
+  if (currentRack) {
+    currentRack.lines.forEach((line) => line.material.color.setHex(currentRack.hero ? COLORS.ink : COLORS.ink));
+    currentRack = null;
   }
+  if (tooltip) tooltip.hidden = true;
+}
 
-  captions.forEach(([at, name], i) => {
-    const block = blocks.find(el => el.dataset.scene === name);
-    const next = captions[i + 1];
-    gsap.set(block, { autoAlpha: i ? 0 : 1, "--drift": "0px" });
-    if (i) timeline.fromTo(block, { autoAlpha: 0, "--drift": "14px" },
-      { autoAlpha: 1, "--drift": "0px", duration: .20, ease: "power1.out" }, at - .014);
-    if (next) timeline.to(block, { autoAlpha: 0, "--drift": "-10px", duration: .16 }, next[0] - .151);
+function handlePointerMove(event) {
+  if (mobileQuery.matches || activeScene !== "regions" || !renderer) return;
+  const rect = canvas.getBoundingClientRect();
+  pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+  pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(pickMeshes, false);
+  const hit = hits.find((result) => result.object.userData.rack?.group.visible);
+  const rack = hit?.object.userData.rack;
+  if (!rack) {
+    clearRackHover();
+    return;
+  }
+  if (currentRack !== rack) {
+    clearRackHover();
+    currentRack = rack;
+    rack.lines.forEach((line) => line.material.color.setHex(COLORS.accent));
+  }
+  tooltip.hidden = false;
+  document.querySelector("#tooltip-id").textContent = rack.meta.id;
+  document.querySelector("#tooltip-region").textContent = `${rack.meta.region} region`;
+  document.querySelector("#tooltip-vms").textContent = String(rack.meta.vms);
+  const x = Math.min(event.clientX - rect.left + 16, rect.width - 178);
+  const y = Math.max(12, Math.min(event.clientY - rect.top + 14, rect.height - 112));
+  tooltip.style.left = `${x}px`;
+  tooltip.style.top = `${y}px`;
+}
+
+function handlePointerLeave() { clearRackHover(); }
+
+function makeTimeline(isMobile) {
+  const fitFleetZoom = () => Math.min(0.68, Math.max(0.28, 5.5 * (storyPin.clientWidth / Math.max(1, storyPin.clientHeight)) / 14.2));
+  const finalScale = isMobile ? 0.38 : fitFleetZoom;
+  const fleetScale = isMobile ? 0.46 : fitFleetZoom;
+  const zoneScale = isMobile ? 0.38 : fitFleetZoom;
+  const hero = racks[0];
+  const grid = scene.userData.floorGrid;
+  gsap.set(copyBlocks, { autoAlpha: 0 });
+  gsap.set("[data-scene='intro']", { autoAlpha: 1 });
+  gsap.set(zoneMarkerElements.values ? [...zoneMarkerElements.values()] : [], { autoAlpha: 0 });
+
+  const timeline = gsap.timeline({
+    defaults: { ease: "power2.inOut" },
+    scrollTrigger: {
+      trigger: document.querySelector(".scroll-story"),
+      pin: storyPin,
+      start: "top top",
+      end: () => `+=${Math.round(window.innerHeight * 8)}`,
+      // Lenis supplies the smoothness; direct scrub keeps reversals tied to scroll position.
+      scrub: true,
+      anticipatePin: 1,
+      invalidateOnRefresh: true
+    }
   });
+  // ScrollTrigger can render/revert the timeline without passing an animation argument.
+  timeline.eventCallback("onUpdate", () => updateSceneStatus(timeline.time()));
+
+  if (!reduceMotion.matches) {
+    timeline.to(drawState, { progress: 1, duration: 0.86, ease: "none", onUpdate: () => setLineProgress(drawState.progress) }, SCENE_TIMING.intro);
+  }
+  timeline.to("[data-scene='intro']", { autoAlpha: 0, duration: 0.28 }, SCENE_TIMING.exploded - 0.16);
+  timeline.to("[data-scene='explode']", { autoAlpha: 1, duration: 0.32 }, SCENE_TIMING.exploded);
+  hero.parts.forEach((part, index) => {
+    timeline.to(part.group.position, { ...part.exploded, duration: 0.52, ease: "power2.out" }, SCENE_TIMING.exploded + 0.08 + index * 0.025);
+  });
+
+  timeline.to("[data-scene='explode']", { autoAlpha: 0, duration: 0.22 }, SCENE_TIMING.assembled - 0.12);
+  hero.parts.forEach((part, index) => {
+    timeline.to(part.group.position, { ...part.home, duration: 0.54, ease: "power3.inOut" }, SCENE_TIMING.assembled + index * 0.025);
+  });
+  timeline.to(viewTarget, {
+    zoom: isMobile ? 0.68 : () => Math.min(1.68, 1.55 * (storyPin.clientWidth / Math.max(1, storyPin.clientHeight))),
+    x: isMobile ? -0.35 : -1.3,
+    y: isMobile ? 4.9 : 1.65,
+    z: 0,
+    duration: 0.72,
+    onUpdate: updateCamera
+  }, SCENE_TIMING.assembled);
+  timeline.to("[data-scene='capacity']", { autoAlpha: 1, duration: 0.3 }, SCENE_TIMING.assembled + 0.08);
+
+  timeline.to("[data-scene='capacity']", { autoAlpha: 0, duration: 0.24 }, SCENE_TIMING.scale - 0.12);
+  timeline.to("[data-scene='scale']", { autoAlpha: 1, duration: 0.3 }, SCENE_TIMING.scale);
+  timeline.to(grid.material, { opacity: 0.34, duration: 0.9 }, SCENE_TIMING.scale + 0.1);
+  timeline.to(viewTarget, {
+    zoom: fleetScale,
+    x: isMobile ? -0.35 : 1.4,
+    y: isMobile ? 4.9 : 1.55,
+    z: isMobile ? 0 : -1.4,
+    duration: 1.6,
+    onUpdate: updateCamera
+  }, SCENE_TIMING.scale + 0.15);
+  racks.forEach((rack, index) => {
+    const position = positionForGrid(index, isMobile);
+    if (!isMobile) {
+      position.x += 4 * Math.SQRT1_2;
+      position.z -= 4 * Math.SQRT1_2;
+    }
+    timeline.to(rack.group.position, { ...position, duration: 1.3, ease: "power2.inOut" }, SCENE_TIMING.scale + 0.2);
+  });
+  const countStops = isMobile ? [2, 4, LANDING_CONFIG.mobileRackCount] : [2, 4, 8, 16, LANDING_CONFIG.rackCount];
+  countStops.forEach((count, index) => {
+    const start = SCENE_TIMING.scale + 0.22 + index * 0.4;
+    const shown = count;
+    const fromIndex = index === 0 ? 1 : countStops[index - 1];
+    for (let rackIndex = fromIndex; rackIndex < shown; rackIndex += 1) {
+      const rack = racks[rackIndex];
+      if (!rack) continue;
+      const revealAt = start + Math.min(0.34, (rackIndex - fromIndex) * 0.065);
+      timeline.to(rack.group.scale, { x: 1, y: 1, z: 1, duration: 0.42, ease: "power2.out" }, revealAt);
+    }
+    timeline.to(capacityState, {
+      racks: count,
+      storage: count * LANDING_CONFIG.storagePerRackTb,
+      duration: 0.35,
+      ease: "power1.inOut",
+      onUpdate: updateCounters
+    }, start);
+  });
+
+  timeline.to("[data-scene='scale']", { autoAlpha: 0, duration: 0.24 }, SCENE_TIMING.vms - 0.12);
+  timeline.to("[data-scene='vms']", { autoAlpha: 1, duration: 0.3 }, SCENE_TIMING.vms);
+  racks.forEach((rack, index) => {
+    timeline.to(rack.vmMesh.scale, { x: 1, y: 1, z: 1, duration: 0.56, ease: "power2.out" }, SCENE_TIMING.vms + 0.08 + index * (isMobile ? 0.045 : 0.03));
+  });
+  const totalVms = (isMobile ? LANDING_CONFIG.mobileRackCount : LANDING_CONFIG.rackCount) * LANDING_CONFIG.vmsPerRack;
+  timeline.to(capacityState, { vms: totalVms, duration: 1.15, ease: "power1.inOut", onUpdate: updateCounters }, SCENE_TIMING.vms + 0.08);
+
+  timeline.to("[data-scene='vms']", { autoAlpha: 0, duration: 0.24 }, SCENE_TIMING.regions - 0.12);
+  timeline.to("[data-scene='regions']", { autoAlpha: 1, duration: 0.3 }, SCENE_TIMING.regions);
+  timeline.to(viewTarget, {
+    zoom: zoneScale,
+    x: isMobile ? -0.35 : 1.4,
+    z: isMobile ? 0 : -1.4,
+    y: isMobile ? 4.9 : 1.55,
+    duration: 0.9,
+    onUpdate: updateCamera
+  }, SCENE_TIMING.regions);
+  timeline.to(grid.material, { opacity: 0.5, duration: 0.6 }, SCENE_TIMING.regions + 0.08);
+  racks.forEach((rack) => {
+    const position = positionForZone(rack, isMobile);
+    timeline.to(rack.group.position, { ...position, duration: 1.1, ease: "power2.inOut" }, SCENE_TIMING.regions + 0.1);
+  });
+  timeline.to([...zoneMarkerElements.values()], { autoAlpha: 1, duration: 0.3, stagger: 0.08 }, SCENE_TIMING.regions + 0.38);
+
+  timeline.to("[data-scene='regions']", { autoAlpha: 0, duration: 0.24 }, SCENE_TIMING.final - 0.12);
+  timeline.to("[data-scene='final']", { autoAlpha: 1, duration: 0.35 }, SCENE_TIMING.final);
+  timeline.to(viewTarget, { zoom: finalScale, duration: 0.85, onUpdate: updateCamera }, SCENE_TIMING.final);
+  timeline.to({}, { duration: SCENE_TIMING.end - SCENE_TIMING.final }, SCENE_TIMING.final);
   return timeline;
 }
 
-function configure() {
-  // Removing a pin temporarily shortens the document. Restore the same
-  // position in the story (or the content below it) after rebuilding.
-  const previous = master?.scrollTrigger;
-  const previousProgress = previous?.progress;
-  const belowPin = previous ? Math.max(0, window.scrollY - previous.end) : 0;
-  previous?.kill();
-  master?.kill();
-  lenis?.destroy();
-  lenis = null;
-  clearHover();
-  layoutFleet();
-  Object.assign(state, initialState);
-  resize();
-  master = buildTimeline();
-  if (reduced.matches) {
-    // A sequence of stills retains the complete story without camera motion.
-    const stills = captions.map((_, i) => (captions[i + 1]?.[0] ?? SCENE_TIMING.end + .18) - .18);
-    const selectStill = trigger => {
-      const index = captions.findLastIndex(([at]) => at <= trigger.progress * SCENE_TIMING.end);
-      master.time(stills[index]);
-    };
-    master.scrollTrigger = ScrollTrigger.create({
-      trigger: ".scroll-story", pin, start: "top top", end: () => "+=" + innerHeight * 6,
-      onUpdate: selectStill, onRefresh: selectStill
-    });
-    selectStill(master.scrollTrigger);
-  } else {
-    // Lenis owns wheel inertia. Native touch keeps the device's own momentum.
-    lenis = new Lenis({ autoRaf: false, lerp: .105, smoothWheel: true, syncTouch: false, wheelMultiplier: .92, anchors: true });
-    lenis.on("scroll", ScrollTrigger.update);
-    ScrollTrigger.create({
-      trigger: ".scroll-story", pin, start: "top top", end: () => "+=" + innerHeight * 8,
-      animation: master, scrub: true, anticipatePin: 1
-    });
-  }
-  ScrollTrigger.refresh();
-  lenis?.resize();
-  if (previous) {
-    const { start, end } = master.scrollTrigger;
-    const top = mix(start, end, previousProgress) + belowPin;
-    if (lenis) lenis.scrollTo(top, { immediate: true });
-    else window.scrollTo({ top, behavior: "instant" });
-    ScrollTrigger.update();
-  }
-}
-
-function tick(time) {
-  lenis?.raf(time * 1000);
-  if (!dirty || !visible || document.hidden) return;
-  dirty = false;
-  updateRacks();
-  updateText();
-  renderer.render(scene, camera);
-}
-
-function boot() {
-  try {
-    initScene();
-  } catch (error) {
-    console.warn("Could not initialize the 3D rack.", error);
-    document.body.classList.add("static-story");
-    blocks.forEach(block => block.setAttribute("aria-hidden", String(block.dataset.scene !== "final")));
-    loader.classList.add("is-ready");
-    document.querySelector(".scene-fallback").replaceChildren(staticRack(palette));
-    return;
-  }
-  document.body.classList.add("webgl-ready");
-  configure();
-  const observer = new IntersectionObserver(([entry]) => {
-    visible = entry.isIntersecting;
-    dirty = true;
+function resetStoryState(isMobile) {
+  Object.assign(viewTarget, isMobile
+    ? { x: 0, y: 4.9, z: 0, zoom: 0.68 }
+    : { x: 0, y: 1.65, z: 0, zoom: Math.min(1.78, 1.55 * (storyPin.clientWidth / Math.max(1, storyPin.clientHeight))) });
+  updateCamera();
+  scene.userData.floorGrid.material.opacity = 0;
+  racks.forEach((rack, index) => {
+    rack.group.position.set(2.2, 0, 0);
+    rack.group.scale.setScalar(index === 0 ? 1 : 0.001);
+    rack.parts.forEach((part) => part.group.position.set(part.home.x, part.home.y, part.home.z));
+    rack.vmMesh.scale.setScalar(0.001);
   });
-  observer.observe(pin);
-  const resizeObserver = new ResizeObserver(resize);
-  resizeObserver.observe(pin);
-  canvas.addEventListener("pointermove", pickRack, { passive: true });
-  canvas.addEventListener("pointerleave", clearHover);
-  mobile.addEventListener("change", configure);
-  reduced.addEventListener("change", configure);
-  document.addEventListener("visibilitychange", () => { dirty = true; });
-  window.addEventListener("pageshow", () => { dirty = true; });
-  gsap.ticker.lagSmoothing(0);
-  gsap.ticker.add(tick);
-  renderer.compile(scene, camera);
-  if (!reduced.matches && window.scrollY === 0) {
-    const reveal = { ink: 0 };
-    gsap.to(reveal, {
-      ink: 1, duration: .86, ease: "power1.out",
-      onUpdate: () => {
-        kit.hero.draw(reduced.matches ? 1 : reveal.ink);
-        dirty = true;
-      }
-    });
-  }
+  capacityState.racks = 1;
+  capacityState.storage = LANDING_CONFIG.storagePerRackTb;
+  capacityState.vms = 0;
+  drawState.progress = reduceMotion.matches ? 1 : 0;
+  setLineProgress(drawState.progress);
+  zoneMarkerElements.forEach((element) => element.classList.remove("is-visible"));
+  gsap.set(zoneMarkerElements.values ? [...zoneMarkerElements.values()] : [], { autoAlpha: 0 });
+  setCopyScene("intro");
+  updateCounters();
+  progressFill.style.transform = "scaleX(0)";
+  document.querySelector("#scroll-cue").classList.remove("is-hidden");
+}
+
+function renderFrame() {
+  if (!renderer || !rafVisible) return;
+  renderer.render(scene, camera);
+  updateZoneMarkers();
+}
+
+function failToStatic() {
+  document.body.classList.add("static-story");
+  copyBlocks.forEach((block) => {
+    const current = block.dataset.scene === "final";
+    block.style.visibility = current ? "visible" : "hidden";
+    block.style.opacity = current ? "1" : "0";
+    block.setAttribute("aria-hidden", String(!current));
+  });
   loader.classList.add("is-ready");
-  tick(0);
 }
 
 function bindLandingActions() {
@@ -499,6 +768,79 @@ function bindLandingActions() {
     document.querySelector("#subscribe-feedback").textContent = "This preview does not send or store email addresses yet.";
   });
 }
+
+function configureScrollExperience(isMobile) {
+  master?.scrollTrigger?.kill();
+  master?.kill();
+  if (lenisTicker) gsap.ticker.remove(lenisTicker);
+  lenis?.destroy();
+  lenis = null;
+  lenisTicker = null;
+
+  resetStoryState(isMobile);
+  master = makeTimeline(isMobile);
+
+  if (!reduceMotion.matches) {
+    lenis = new Lenis({
+      duration: 1.15,
+      smoothWheel: true,
+      syncTouch: false,
+      wheelMultiplier: 0.92,
+      touchMultiplier: 1.15,
+      anchors: true
+    });
+    lenis.on("scroll", ScrollTrigger.update);
+    lenisTicker = (time) => lenis?.raf(time * 1000);
+    gsap.ticker.add(lenisTicker);
+    gsap.ticker.lagSmoothing(0);
+  }
+
+  ScrollTrigger.refresh();
+}
+
+function boot() {
+  let isMobile = mobileQuery.matches;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(storyPin.clientWidth, storyPin.clientHeight, false);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.NoToneMapping;
+    initScene();
+  } catch (error) {
+    console.warn("CloudCoreDB scene could not start WebGL.", error);
+    failToStatic();
+    return;
+  }
+
+  document.body.classList.add("webgl-ready");
+  resizeScene();
+  storyObserver = new IntersectionObserver(([entry]) => { rafVisible = entry.isIntersecting; }, { threshold: 0 });
+  storyObserver.observe(document.querySelector(".scroll-story"));
+  resizeObserver = new ResizeObserver(() => resizeScene());
+  resizeObserver.observe(storyPin);
+  window.addEventListener("resize", resizeScene, { passive: true });
+  canvas.addEventListener("pointermove", handlePointerMove, { passive: true });
+  canvas.addEventListener("pointerleave", handlePointerLeave, { passive: true });
+  gsap.ticker.add(renderFrame);
+  configureScrollExperience(isMobile);
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(() => loader.classList.add("is-ready"));
+}
+
+reduceMotion.addEventListener("change", (event) => {
+  if (renderer && !document.body.classList.contains("static-story")) configureScrollExperience(mobileQuery.matches);
+});
+
+window.addEventListener("pagehide", () => {
+  storyObserver?.disconnect();
+  resizeObserver?.disconnect();
+  lenis?.destroy();
+  gsap.ticker.remove(lenisTicker);
+  gsap.ticker.remove(renderFrame);
+  renderer?.dispose();
+});
 
 bindLandingActions();
 boot();

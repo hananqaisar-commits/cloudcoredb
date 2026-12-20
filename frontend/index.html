@@ -36,7 +36,7 @@
             <span data-zone-label="islamabad">Islamabad <i>PK-ISB</i></span>
             <span data-zone-label="karachi">Karachi <i>PK-KHI</i></span>
           </div>
-          <svg class="part-leaders" id="part-leaders" aria-hidden="true"></svg>
+          <div class="scene-wash" aria-hidden="true"></div>
 
           <header class="landing-header">
             <a class="landing-brand" href="#top" aria-label="CloudCoreDB home">
@@ -59,8 +59,8 @@
             <h1 id="hero-title">A cloud<br class="wide-break" /> that scales<br class="wide-break" /> with you.</h1>
             <p class="story-summary">Deploy virtual machines, allocate storage and scale across three regions in Pakistan.</p>
             <div class="spec-table" aria-label="Rack specifications">
-              <div><span>Storage per rack</span><strong><span data-storage>24</span> TB</strong></div>
-              <div><span>Virtual machines</span><strong>Up to <span data-vms>12</span></strong></div>
+              <div><span>Storage per rack</span><strong>24 TB</strong></div>
+              <div><span>Virtual machines</span><strong>Up to 12</strong></div>
               <div><span>Regions</span><strong>03 locations</strong></div>
             </div>
           </div>
@@ -68,26 +68,21 @@
           <div class="story-copy story-copy-explode" data-scene="explode" aria-hidden="true">
             <p class="eyebrow"><span class="eyebrow-dot"></span>Hardware</p>
             <h2>Inside the<br />server rack.</h2>
-            <p class="story-summary">Follow the network cables from the router to the switch and down to the CPU and GPU nodes.</p>
-            <div class="part-list">
-              <span><i>01</i>Cooling fans</span><span><i>02</i>Hot-swap storage</span>
-              <span><i>03</i>Edge router</span><span><i>04</i>Network switch</span>
-              <span><i>05</i>Firewall</span><span><i>06</i>CPU node</span>
-              <span><i>07</i>GPU node</span><span><i>08</i>Dual PSU + PDU</span>
-            </div>
+            <p class="story-summary">Network, security, CPU compute, storage, power and cooling stay separated and serviceable.</p>
+            <div class="part-list"><span><i>01</i>Network switch</span><span><i>02</i>Edge router</span><span><i>03</i>Firewall</span><span><i>04</i>CPU compute nodes</span><span><i>05</i>Hot-swap storage</span><span><i>06</i>Dual PSU + PDU</span><span><i>07</i>Cooling fans</span></div>
           </div>
 
           <div class="story-copy story-copy-capacity" data-scene="capacity" aria-hidden="true">
             <p class="eyebrow"><span class="eyebrow-dot"></span>Single rack</p>
-            <h2>One rack.<br /><span data-storage>24</span> TB of storage.</h2>
-            <p class="story-summary">Three banks of hot-swap drives sit above the network and compute nodes, with dedicated cooling and redundant power.</p>
-            <div class="live-metrics"><div><strong id="rack-counter">01</strong><span>rack online</span></div><div><strong><b id="storage-counter" data-storage>24</b> TB</strong><span>storage capacity</span></div></div>
+            <h2>One rack.<br />24 TB of storage.</h2>
+            <p class="story-summary">Three banks of hot-swap drives sit below the compute nodes, with dedicated cooling and redundant power.</p>
+            <div class="live-metrics"><div><strong id="rack-counter">01</strong><span>rack online</span></div><div><strong><b id="storage-counter">24</b> TB</strong><span>storage capacity</span></div></div>
           </div>
 
           <div class="story-copy story-copy-scale" data-scene="scale" aria-hidden="true">
             <p class="eyebrow"><span class="eyebrow-dot"></span>Fleet capacity</p>
             <h2>From one rack<br />to a fleet.</h2>
-            <p class="story-summary">Watch the fleet grow from one rack to <span id="fleet-limit">24</span>, with total capacity always in view.</p>
+            <p class="story-summary">Watch the fleet grow from one rack to <span class="desktop-limit">24</span><span class="mobile-limit">8</span>, with total capacity always in view.</p>
             <div class="scale-readout"><strong id="scale-racks">01</strong><span>racks</span><i></i><strong id="scale-storage">24 TB</strong><span>available</span></div>
             <div class="scale-steps" aria-hidden="true"><span data-step="1">1</span><span data-step="2">2</span><span data-step="3">4</span><span data-step="4">8</span><span data-step="5">16</span><span data-step="6">24</span></div>
           </div>
@@ -95,7 +90,7 @@
           <div class="story-copy story-copy-vms" data-scene="vms" aria-hidden="true">
             <p class="eyebrow"><span class="eyebrow-dot"></span>Virtual machines</p>
             <h2>Compute<br />comes online.</h2>
-            <p class="story-summary">Each rack supports up to <span data-vms>12</span> virtual machines. Follow the olive lights as compute nodes come online.</p>
+            <p class="story-summary">Each rack supports up to 12 virtual machines. Follow the olive lights as compute nodes come online.</p>
             <div class="vm-readout"><strong id="vm-counter">000</strong><span>virtual machines running</span></div>
           </div>
 
@@ -120,7 +115,7 @@
             </div>
           </div>
 
-          <div class="scene-caption" id="scene-caption" aria-live="off"><span class="scene-index" id="scene-index">01 / 07</span><span class="caption-line"></span><span id="caption-text">Single rack · 24 TB</span></div>
+          <div class="scene-caption" id="scene-caption" aria-live="off"><span class="caption-line"></span><span id="caption-text">Single rack · 24 TB</span></div>
           <div class="story-progress" aria-hidden="true"><span id="story-progress-fill"></span></div>
           <div class="rack-tooltip" id="rack-tooltip" role="status" hidden>
             <span class="rack-tooltip-brand"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.4 2.5 3.5 5.5 3.5 9S14.4 18.5 12 21M12 3c-2.4 2.5-3.5 5.5-3.5 9s1.1 6.5 3.5 9"/></svg><span>CloudCoreDB region</span></span>
@@ -131,7 +126,7 @@
             <span>Preparing your infrastructure</span>
           </div>
           <p class="scroll-cue" id="scroll-cue"><span class="scroll-wheel" aria-hidden="true"></span>Scroll to scale</p>
-          <span class="sr-only" id="story-description">The story shows one 24 terabyte rack assembling, scaling to twenty-four racks and 576 terabytes, filling with up to 288 virtual machines, then grouping into Lahore, Islamabad and Karachi regions.</span>
+          <span class="sr-only" id="story-description">A 24 TB rack scales into a fleet with 12 VMs per rack across Lahore, Islamabad and Karachi.</span>
         </div>
       </section>
 

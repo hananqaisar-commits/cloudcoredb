@@ -32,10 +32,11 @@ To create the multi page production build, run `npm run build`; preview it with 
 
 ## Tune the scroll story
 
-- **Timing.** Edit `SCENE_TIMING` in `landing.js` to change where the seven chapters begin. These are positions on an 8.4-unit timeline scrubbed over eight viewport heights. Adjust the tray stagger and camera easing in `buildTimeline()`. Wheel smoothing comes from the Lenis `lerp` in `configure()`. Keep `scrub: true` so reversing direction immediately reverses the animation.
-- **Capacity.** Set `rackCount`, `mobileRackCount`, `storagePerRackTb` and `vmsPerRack` in `LANDING_CONFIG`. The desktop sequence grows through 1, 2, 4, 8, 16 and 24 racks for a total of 576 TB and 288 VMs. Screens up to 700 px wide stop at 8 racks, 192 TB and 96 VMs. For other fleet sizes, check the step labels in `index.html`, region layout in `layoutFleet()` and camera bounds in `frameScene()`. The story illustrates example capacity independently of the dashboard API.
-- **Hardware.** `rack-panels.js` defines the faceplates, vents, drive bays and jack positions. `rack.js` builds the cream enclosure, movable trays, lights and three cable bundles. The camera starts close to the front, rises to show the eight parts and reaches an isometric view before the fleet grows. Edit `heroRack()` to adjust the offsets and `cableBundle()` to tune the bends.
-- **Accessibility.** Reduced motion uses a still for each chapter with native scrolling. Narrow screens omit the hover tooltip and leader lines. Without WebGL the page displays the assembled rack and both account and demo links.
+The rack geometry and motion follow the version in GitHub commit `caffe3e`. Its cream shell, burgundy faces and olive indicators are set in `COLORS` and `makeRack()` in `landing.js`.
+
+- **Timing.** `SCENE_TIMING` and `makeTimeline()` define the seven chapters over eight viewport heights. `configureScrollExperience()` connects Lenis to the GSAP ticker with a duration of 1.15 and direct scroll scrubbing.
+- **Capacity.** `LANDING_CONFIG` sets the demo values of 24 TB and 12 VMs per rack. Desktop grows through 1, 2, 4, 8, 16 and 24 racks, reaching 576 TB and 288 VMs. Narrow screens use 8 racks, 192 TB and 96 VMs. If you change these values, update the matching copy and milestones in `index.html` and review the layout in `positionForGrid()` and `positionForZone()`.
+- **Browser support.** The original rack requires WebGL. A static illustration and account links appear if WebGL cannot start. Reduced motion disables Lenis and the opening line drawing.
 
 The landing page includes the rack hover tooltip, Newton's cradle loader, copy-link plaque, subscribe input, and a responsive footer with four social links. The subscribe form is a visual preview only and does not transmit or store email addresses. The social links currently open their network homepages because CloudCoreDB profile URLs were not included in the supplied UI snippet; replace their `href` values in `index.html` with the official profiles when available. The existing email/password account creation flow is unchanged.
 
