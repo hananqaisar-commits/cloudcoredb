@@ -1,33 +1,89 @@
 # CloudCoreDB
 
-CloudCoreDB is a MySQL-backed cloud resource management demo with a FastAPI
-backend and Vite frontend. Its current connected flows cover account creation
-and sign-in, infrastructure inventory, project and VM allocation, and billing.
+CloudCoreDB is a full-stack demo of how a cloud platform allocates virtual machines across **Lahore, Islamabad and Karachi**. Request a VM, see how much capacity it reserves, then follow the request through the activity log and billing dashboard.
 
-## Local setup
+[Run locally](#run-locally) · [Try a VM request](#try-a-vm-request) · [Database guide](database/README.md) · [Frontend guide](frontend/README.md)
 
-1. Create a MySQL database and configure a user with schema and routine privileges.
-2. Copy `.env.example` to `.env` and set the database credentials.
-3. Install the backend requirements and initialize a fresh database:
+![CloudCoreDB landing page with a wired 3D server rack and capacity counters](docs/screenshots/landing.png)
 
-   ```sh
-   python3 -m pip install -r requirements.txt
-   python3 database/install_database.py
-   python3 database/create_default_admin.py
+The landing page uses Three.js, GSAP ScrollTrigger and Lenis to show one rack growing into a fleet. The desktop animation uses demo values of 24 TB and 12 VMs per rack. The dashboard reads its own capacity figures from MySQL.
+
+## Dashboard
+
+![Administrator dashboard showing regional capacity, resource usage, quick actions and recent activity](docs/screenshots/dashboard.png)
+
+| Area | What you can do |
+| --- | --- |
+| Virtual machines | Create a project, choose a region, compute size and OS image, then create, resize or delete a VM. |
+| Infrastructure | Inspect regions, availability zones and servers. Switch between percentages and reserved totals for CPU, memory and storage. |
+| Identity & access | Review users and roles, edit accounts and manage role assignments as an administrator. |
+| Recent activity | Open **View all** to search VM events by name, status or current region. |
+| Billing | Review prices, apply coupons, inspect invoices and simulate payments. |
+
+The browser sends requests to FastAPI. The backend validates the session and permissions, then calls MySQL through Connector/Python. Stored procedures handle VM allocation, capacity changes and billing. The project uses no ORM.
+
+## Account access
+
+![Sign-in screen with User and Admin modes and a Create account tab](docs/screenshots/sign-in.png)
+
+New accounts receive the **User** role automatically. Users manage their own projects and VMs. **Admin** access requires a database role assignment. The sign-in selector alone cannot grant access.
+
+## Run locally
+
+The Linux launcher uses Bash, Python with `venv`, Node.js with npm, MySQL, `curl` and `ss` from `iproute2`. The project was checked with Python 3.14 and Node.js 22.22.
+
+### First installation
+
+1. Create an empty MySQL database and a local database user with privileges to create tables, indexes and stored procedures in that database.
+2. From the repository root, install the dependencies and create a local configuration file.
+
+   ```bash
+   python3 -m venv .venv
+   source .venv/bin/activate
+   python -m pip install -r requirements.txt
+   npm --prefix frontend ci
+   cp -n .env.example .env
    ```
 
-4. In one terminal, start the API:
+3. Set the host, port, database name, username and password in `.env`. Keep the file private. The launcher reads it as Bash assignments, so quote values that contain shell characters.
+4. Run the schema installer **once on the empty database**. The second command prompts for an administrator password. Running it again resets the existing administrator's password.
 
-   ```sh
-   python3 -m uvicorn backend.main:app --reload --port 8000
+   ```bash
+   python database/install_database.py
+   python database/create_default_admin.py
    ```
 
-5. In another terminal, install and start the frontend from `frontend/`:
+### Start the app
 
-   ```sh
-   npm install
-   npm run dev
-   ```
+```bash
+bash start.sh
+```
 
-Open `http://127.0.0.1:5500/`. See [database setup](database/README.md) and
-[frontend notes](frontend/README.md) for details and current feature limits.
+The launcher checks MySQL, refreshes the runtime procedures and starter data, then starts FastAPI and Vite. **Back up an existing database first.** The launcher can upgrade the legacy session table and clear old sessions. See the [database setup notes](database/README.md) before upgrading an older installation.
+
+| Service | Local address |
+| --- | --- |
+| Landing page | [127.0.0.1:5500](http://127.0.0.1:5500/) |
+| Create account | [127.0.0.1:5500/auth.html#create-account](http://127.0.0.1:5500/auth.html#create-account) |
+| Dashboard | [127.0.0.1:5500/dashboard.html](http://127.0.0.1:5500/dashboard.html) |
+| FastAPI documentation | [127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) |
+| MySQL | `127.0.0.1:3306` by default |
+
+Press **Ctrl+C** in the launcher terminal to stop Vite and FastAPI. MySQL stays running. Startup logs are in `logs/frontend.log` and `logs/backend.log`.
+
+## Try a VM request
+
+1. Create an account and sign in as **User**.
+2. Open **Request VM**. Create a project if you do not have one yet.
+3. Enter an instance name, choose the region, compute size and OS image, then review the price and any coupon discount.
+4. Select **Create VM**. Check **Virtual machines** for the new instance and **Billing** for its invoice.
+5. Sign in as **Admin** to inspect the region's reserved capacity and find the VM in **Recent activity**.
+
+VMs are simulated through database records. Payments are simulated too. The dashboard lists volumes, while **Create volume** and **Add region** still need write endpoints.
+
+## Development
+
+- [Frontend](frontend/README.md) covers the Vite pages, animation timing, rack counts and the production build.
+- [API routes](backend/api/v1/) define the HTTP endpoints and request schemas.
+- [Stored procedure guide](database/REQUIRED_STORED_PROCEDURES.md) maps dashboard features to database routines.
+- [MIT license](LICENSE)
