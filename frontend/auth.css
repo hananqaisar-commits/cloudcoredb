@@ -2,10 +2,7 @@
 .auth-body {
   min-height: 100vh;
   overflow-x: hidden;
-  background:
-    radial-gradient(ellipse at 13% 13%, color-mix(in srgb, var(--sand) 34%, transparent), transparent 34%),
-    radial-gradient(ellipse at 87% 87%, color-mix(in srgb, var(--accent) 5.5%, transparent), transparent 34%),
-    var(--cream);
+  background: var(--paper);
 }
 
 .auth-shell {
@@ -29,11 +26,7 @@
   align-items: center;
   gap: 10px;
   padding: 7px 14px 7px 8px;
-  border: 2px solid var(--ink);
-  border-radius: 14px;
-  background: var(--surface);
-  box-shadow: var(--control-shadow);
-  color: var(--ink);
+  color: var(--burgundy);
   font: 800 19px/1 var(--font-display);
   letter-spacing: -.5px;
   text-decoration: none;
@@ -42,7 +35,6 @@
 
 .auth-brand:hover {
   transform: translateY(-2px);
-  box-shadow: 0 4px 0 var(--ink);
 }
 
 .auth-brand-mark {
@@ -104,10 +96,10 @@
   min-height: 590px;
   grid-template-columns: minmax(0, 1.02fr) minmax(350px, .98fr);
   overflow: hidden;
-  border: 2px solid var(--ink);
+  border: 1px solid var(--soft-line);
   border-radius: 21px;
   background: var(--surface);
-  box-shadow: 0 5px 0 var(--ink), 0 20px 45px color-mix(in srgb, var(--ink) 12%, transparent);
+  box-shadow: 0 24px 64px #511d2112, 0 4px 12px #511d2108;
 }
 
 .auth-form-panel {
@@ -124,7 +116,7 @@
   padding: 4px;
   border: 1px solid color-mix(in srgb, var(--ink) 20%, transparent);
   border-radius: 11px;
-  background: var(--sand);
+  background: var(--paper);
 }
 
 .auth-mode {
@@ -220,7 +212,7 @@
   border-radius: 9px;
   background: var(--surface);
   color: var(--ink);
-  font-size: 11px;
+  font-size: 13px;
   transition: border-color .15s ease, box-shadow .15s ease;
 }
 
@@ -470,7 +462,7 @@
   box-shadow: 0 2px 0 var(--ink);
   color: var(--surface);
   cursor: pointer;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 800;
   transition: transform .14s ease, background .14s ease, box-shadow .14s ease;
 }
@@ -532,8 +524,8 @@
   justify-content: end;
   overflow: hidden;
   padding: 32px clamp(27px, 4vw, 43px);
-  background: linear-gradient(145deg, var(--surface) 0%, var(--cream) 48%, var(--sand) 100%);
-  color: var(--ink);
+  background: var(--cream);
+  color: var(--burgundy);
 }
 
 .auth-visual::after {
@@ -591,7 +583,7 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  color: var(--secondary);
+  color: var(--olive-dark);
   font-size: 10px;
   font-weight: 800;
 }
@@ -599,7 +591,7 @@
 .auth-visual-label .icon {
   width: 17px;
   height: 17px;
-  color: var(--ink);
+  color: var(--olive);
 }
 
 .auth-visual-copy h2 {
