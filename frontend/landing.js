@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import Lenis from "lenis";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
@@ -131,17 +132,19 @@ function addRackLabel(parent, text, position, size = [0.48, 0.05]) {
   labelCanvas.width = 512;
   labelCanvas.height = 96;
   const context = labelCanvas.getContext("2d");
-  context.fillStyle = "#e9c8b0";
+  context.fillStyle = "#fff1de";
   context.fillRect(0, 0, labelCanvas.width, labelCanvas.height);
   context.strokeStyle = "#351d1b";
   context.lineWidth = 5;
   context.strokeRect(3, 3, labelCanvas.width - 6, labelCanvas.height - 6);
   context.fillStyle = "#351d1b";
-  context.font = "700 46px monospace";
+  context.font = "bold 96px Arial, sans-serif";
+  context.textAlign = "center";
   context.textBaseline = "middle";
-  context.fillText(text.toUpperCase(), 18, labelCanvas.height / 2, labelCanvas.width - 36);
+  context.fillText(text.toUpperCase(), labelCanvas.width / 2, 52, labelCanvas.width - 36);
   const texture = new THREE.CanvasTexture(labelCanvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
   const label = new THREE.Mesh(
     new THREE.PlaneGeometry(size[0], size[1]),
     new THREE.MeshBasicMaterial({ map: texture, toneMapped: false })
@@ -149,6 +152,59 @@ function addRackLabel(parent, text, position, size = [0.48, 0.05]) {
   label.position.set(position.x, position.y, position.z);
   parent.add(label);
   return label;
+}
+
+// Each bundle follows two existing trays. The plugs and the cable ends share
+// the same socket positions, including when the scroll direction reverses.
+function addPatchCables(rack, from, to, outputs, inputs, jacket) {
+  const plug = new THREE.BoxGeometry(0.05, 0.044, 0.052);
+  const boot = makeMaterial(0x77414b);
+  const plugPositions = (ports) => ports.map(({ x, y }) => ({ x, y, z: 0.669 }));
+  addInstancedDetails(from.group, plug, boot, plugPositions(outputs));
+  addInstancedDetails(to.group, plug, boot, plugPositions(inputs));
+
+  const uplink = from.name === "router";
+  const wires = outputs.map((a, index) => {
+    const b = inputs[index];
+    const depth = 0.77 + index * 0.004;
+    // Route the four longer leads down the vent side, clear of the CPU badges.
+    const lane = uplink ? a.x : -0.375 + index * 0.085;
+    const path = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(a.x, a.y, 0.69),
+      new THREE.Vector3(a.x, a.y - 0.008, 0.735),
+      new THREE.Vector3((a.x + lane) / 2, a.y - 0.075, depth),
+      new THREE.Vector3(lane, a.y - (uplink ? 0.105 : 0.17), depth),
+      new THREE.Vector3(lane, b.y + 0.056, depth),
+      new THREE.Vector3(b.x, b.y + 0.005, 0.742),
+      new THREE.Vector3(b.x, b.y, 0.69)
+    ]);
+    return new THREE.TubeGeometry(path, 28, 0.019, 8, false);
+  });
+  const geometry = mergeGeometries(wires);
+  rack.group.add(new THREE.Mesh(geometry, jacket));
+
+  // Only update the two shared vertex buffers while the trays are moving.
+  const { position, uv } = geometry.attributes;
+  const rest = position.array.slice();
+  const weights = Float32Array.from({ length: position.count }, (_, i) =>
+    THREE.MathUtils.smoothstep(uv.getX(i), 0.08, 0.92));
+  const start = new THREE.Vector3();
+  const end = new THREE.Vector3();
+  return () => {
+    if (start.equals(from.group.position) && end.equals(to.group.position)) return;
+    start.copy(from.group.position);
+    end.copy(to.group.position);
+    const slack = Math.abs(start.x - end.x) * 0.22;
+    for (let i = 0; i < position.count; i++) {
+      const t = weights[i];
+      position.setXYZ(i,
+        rest[3 * i] + THREE.MathUtils.lerp(start.x, end.x, t),
+        rest[3 * i + 1] + THREE.MathUtils.lerp(start.y, end.y, t) - slack * 4 * t * (1 - t),
+        rest[3 * i + 2] + THREE.MathUtils.lerp(start.z, end.z, t));
+    }
+    position.needsUpdate = true;
+    geometry.computeBoundingSphere();
+  };
 }
 
 function makeRack(index, hero, region, isMobile) {
@@ -212,30 +268,38 @@ function makeRack(index, hero, region, isMobile) {
 
   const networkFace = hero ? 0x511d21 : 0xbd978d;
   const applianceBody = hero ? 0xd7a987 : 0xf7e1d0;
-  const portGeometry = new THREE.BoxGeometry(0.045, 0.065, 0.016);
+  const portGeometry = hero ? new THREE.BoxGeometry(0.073, 0.054, 0.016) : new THREE.BoxGeometry(0.045, 0.065, 0.016);
   const portMaterial = makeMaterial(hero ? 0x351d1b : 0x855f55, { roughness: 0.58, metalness: 0.2 });
   const statusGeometry = new THREE.BoxGeometry(0.028, 0.028, 0.018);
   const statusMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const sockets = { compute: [] };
+  const portTrim = hero ? makeMaterial(0xd9bba0, { metalness: 0.4 }) : null;
   const addNetworkDevice = (name, y, ports, offset) => {
-    addPart(rack, name, { x: 0, y: 0, z: 0 }, offset, (part) => {
+    return addPart(rack, name, { x: 0, y: 0, z: 0 }, offset, (part) => {
       addBox(part, [1.34, 0.17, 0.72], [0, y, 0.24], applianceBody, edgeColor, edgeOpacity);
       addBox(part, [1.29, 0.135, 0.03], [0, y, 0.617], networkFace, edgeColor, edgeOpacity);
+      const stacked = hero && name === "switch";
+      const columns = stacked ? ports / 2 : ports;
       const portPositions = Array.from({ length: ports }, (_, port) => ({
-        x: -0.59 + port * (1.02 / Math.max(1, ports - 1)),
-        y,
+        x: hero ? -0.07 + (port % columns) * (0.5 / (columns - 1)) : -0.59 + port * (1.02 / (ports - 1)),
+        y: stacked ? y + (port < columns ? 0.033 : -0.033) : y,
         z: 0.641
       }));
+      if (hero) {
+        sockets[name] = portPositions;
+        addInstancedDetails(part, new THREE.BoxGeometry(0.61, 0.132, 0.008), portTrim, [{ x: 0.18, y, z: 0.636 }]);
+        addRackLabel(part, name, { x: -0.387, y, z: 0.64 }, [0.496, 0.133]);
+      }
       addInstancedDetails(part, portGeometry, portMaterial, portPositions);
       addInstancedDetails(part, statusGeometry, statusMaterial, [
         { x: 0.52, y: y - 0.045, z: 0.642 },
         { x: 0.52, y: y + 0.045, z: 0.642 }
       ], (light) => light === 0 ? COLORS.accent : 0xc7bc3e);
-      if (hero) addRackLabel(part, name, { x: -0.36, y: y + 0.05, z: 0.644 }, [0.46, 0.022]);
     });
   };
 
-  addNetworkDevice("switch", 2.65, 12, componentOffsets.switch);
-  addNetworkDevice("router", 2.89, 6, componentOffsets.router);
+  const networkSwitch = addNetworkDevice("switch", 2.65, 12, componentOffsets.switch);
+  const router = addNetworkDevice("router", 2.89, 6, componentOffsets.router);
   addNetworkDevice("firewall", 3.13, 4, componentOffsets.firewall);
 
   addPart(rack, "storage", { x: 0, y: 0, z: 0 }, componentOffsets.storage, (part) => {
@@ -259,7 +323,7 @@ function makeRack(index, hero, region, isMobile) {
     addInstancedDetails(part, handleGeometry, handleMaterial, handlePositions);
   });
 
-  addPart(rack, "compute", { x: 0, y: 0, z: 0 }, componentOffsets.compute, (part) => {
+  const compute = addPart(rack, "compute", { x: 0, y: 0, z: 0 }, componentOffsets.compute, (part) => {
     const nodeYs = [1.43, 1.74, 2.05, 2.36];
     const ventGeometry = new THREE.BoxGeometry(0.035, 0.085, 0.016);
     const ventMaterial = makeMaterial(hero ? 0x30191b : 0x9d776c, { roughness: 0.68, metalness: 0.16 });
@@ -271,15 +335,34 @@ function makeRack(index, hero, region, isMobile) {
     nodeYs.forEach((y, node) => {
       addBox(part, [1.34, 0.26, 0.72], [0, y, 0.24], hero ? 0xdfb498 : 0xf8e1ce, edgeColor, edgeOpacity);
       addBox(part, [1.3, 0.22, 0.03], [0, y, 0.617], hero ? 0x511d21 : 0xceaa9a, edgeColor, edgeOpacity);
-      if (hero) addRackLabel(part, `CPU ${String(node + 1).padStart(2, "0")}`, { x: -0.34, y: y + 0.077, z: 0.641 }, [0.45, 0.035]);
+      if (hero) {
+        addRackLabel(part, `CPU ${String(node + 1).padStart(2, "0")}`, { x: 0.212, y, z: 0.64 }, [0.476, 0.148]);
+        sockets.compute.push({ x: -0.11, y, z: 0.641 });
+      }
       for (let vent = 0; vent < 6; vent += 1) {
-        vents.push({ x: -0.24 + vent * 0.085, y, z: 0.641 });
+        vents.push({ x: hero ? -0.58 + vent * 0.06 : -0.24 + vent * 0.085, y, z: 0.641 });
       }
       lights.push({ x: 0.48, y: y - 0.045, z: 0.642 }, { x: 0.48, y: y + 0.045, z: 0.642 });
     });
+    if (hero) {
+      addInstancedDetails(part, new THREE.BoxGeometry(0.58, 0.15, 0.008), portTrim,
+        nodeYs.map(y => ({ x: -0.34, y, z: 0.636 })));
+      addInstancedDetails(part, portGeometry, portMaterial, sockets.compute);
+    }
     addInstancedDetails(part, ventGeometry, ventMaterial, vents);
     addInstancedDetails(part, lightGeometry, lightMaterial, lights, (light) => light % 2 === 0 ? COLORS.accent : 0xc7bc3e);
   });
+
+  if (hero) {
+    const jacket = new THREE.MeshPhongMaterial({ color: 0x511d21, shininess: 24, specular: 0x76545b });
+    // Upper switch ports go to the router. Lower ports feed the CPUs bottom to top.
+    const uplinks = addPatchCables(rack, router, networkSwitch, sockets.router.slice(3), sockets.switch.slice(3, 6), jacket);
+    const downlinks = addPatchCables(rack, networkSwitch, compute, sockets.switch.slice(6, 10), sockets.compute, jacket);
+    rack.updateCables = () => {
+      uplinks();
+      downlinks();
+    };
+  }
 
   addPart(rack, "power", { x: 0, y: 0, z: 0 }, componentOffsets.power, (part) => {
     addBox(part, [0.13, 2.75, 0.12], [-0.69, 1.78, -0.34], hero ? 0x6d3934 : 0xdebeaa, edgeColor, edgeOpacity);
@@ -290,7 +373,7 @@ function makeRack(index, hero, region, isMobile) {
       addBox(part, [0.54, 0.18, 0.7], [x, 1.08, 0.24], hero ? 0xd7ac8c : 0xf7e1d0, edgeColor, edgeOpacity);
       addBox(part, [0.5, 0.14, 0.03], [x, 1.08, 0.617], hero ? 0x511d21 : 0xceaa9a, edgeColor, edgeOpacity);
       addBox(part, [0.045, 0.08, 0.018], [x + 0.17, 1.08, 0.642], hero ? 0x30191b : 0xa78374, edgeColor, edgeOpacity);
-      if (hero) addRackLabel(part, `PSU ${x < 0 ? "A" : "B"}`, { x: x - 0.08, y: 1.125, z: 0.641 }, [0.24, 0.028]);
+      if (hero) addRackLabel(part, `PSU ${x < 0 ? "A" : "B"}`, { x: x - 0.06, y: 1.08, z: 0.641 }, [0.32, 0.1]);
     }
   });
 
@@ -725,6 +808,7 @@ function resetStoryState(isMobile) {
 
 function renderFrame() {
   if (!renderer || !rafVisible) return;
+  racks[0].updateCables();
   renderer.render(scene, camera);
   updateZoneMarkers();
 }
